@@ -1598,9 +1598,17 @@ async function drawResumoExecutivo(
       ["Quantidade de Fibras (FO)", data.quantidadeFibrasFo],
       ["Identificacao da Estacao/PPC", data.identificacaoEstacao],
     ], 2);
-  } else if (data.quantidadeFibrasFo !== "—") {
-    await drawResumoSectionTitle(ctx, "Fibras (RE)");
-    await drawResumoKv(ctx, [["Quantidade de Fibras (FO)", data.quantidadeFibrasFo]], 2);
+  } else {
+    await drawResumoSectionTitle(ctx, "Equipamentos");
+    await drawResumoKv(ctx, [
+      ["Instalacao de equip. CLIENTE", data.instalacaoEquipCliente],
+      ["Instalacao de equip. Estacao/PPC", data.instalacaoEquipEstacao],
+      ["Identificacao da Estacao/PPC", data.identificacaoEstacao],
+    ], 2);
+    if (data.quantidadeFibrasFo !== "—") {
+      await drawResumoSectionTitle(ctx, "Fibras (RE)");
+      await drawResumoKv(ctx, [["Quantidade de Fibras (FO)", data.quantidadeFibrasFo]], 2);
+    }
   }
 
   if (isImplantacao) {
@@ -1614,6 +1622,7 @@ async function drawResumoExecutivo(
       { forceNewPage: true },
     );
     await drawMedicoesTable(ctx, "subterraneo", data.linhas, medicoesOpts);
+    await drawMedicoesTable(ctx, "acessos", data.linhas);
   } else {
     await drawCaboResumoPair(ctx, "Lançamento Aéreo — cabos (RE x RC)", data.caboAereoRe, data.caboAereoRc);
     await drawMedicoesTable(ctx, "aereo", data.linhas, medicoesOpts);

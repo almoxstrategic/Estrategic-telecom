@@ -83,6 +83,14 @@ export const ABAS_CAMPO_IMPLANTACAO: { id: AbaCampo; label: string }[] = [
   { id: "teste-otdr", label: "Teste OTDR" },
 ];
 
+/** Gestor em `/admin/transmissao/:id`: Implantação também audita Equipamento e Medições. */
+export const ABAS_CAMPO_IMPLANTACAO_GESTOR: { id: AbaCampo; label: string }[] = [
+  { id: "RE", label: "Rede Externa (RE)" },
+  { id: "equipamento", label: "Equipamento" },
+  { id: "teste-otdr", label: "Teste OTDR" },
+  { id: "medicoes", label: "Medições" },
+];
+
 export type OutraFotoState = {
   id: string;
   ref: string;

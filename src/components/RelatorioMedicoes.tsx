@@ -212,11 +212,17 @@ function CardLadoMobile({
 export function AbaMedicoes({
   payload,
   clienteNome,
+  somenteRe = false,
 }: {
   payload?: RelatorioPayload | null;
   clienteNome?: string | null;
+  /** Implantação não tem Rede Cliente: RC entra como 0 e os totais usam só RE. */
+  somenteRe?: boolean;
 }) {
-  const { linhas } = useMemo(() => buildResumoCaderno(payload), [payload]);
+  const { linhas } = useMemo(
+    () => buildResumoCaderno(payload, { somenteRe }),
+    [payload, somenteRe],
+  );
   const [ladoMobile, setLadoMobile] = useState<LadoView>("re");
   const cliente = clienteNome?.trim() || "—";
 
@@ -227,7 +233,9 @@ export function AbaMedicoes({
           Resumo do caderno - cliente: {cliente}
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Valores somente leitura, calculados automaticamente a partir das abas RE e RC.
+          {somenteRe
+            ? "Valores somente leitura. Totais de fibra, postes e infraestrutura usam só a Rede Externa (RE); Rede Cliente (RC) entra como 0."
+            : "Valores somente leitura, calculados automaticamente a partir das abas RE e RC."}
         </p>
       </header>
 

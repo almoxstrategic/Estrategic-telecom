@@ -207,20 +207,43 @@ function somaContagem(map: Map<string, number>): number {
   return [...map.values()].reduce((acc, n) => acc + n, 0);
 }
 
+const LADO_REDE_ZERADO: ResumoCadernoLado = {
+  redeLancadaAereo: 0,
+  cordoalhaLancada: 0,
+  postesNovaCordoalha: 0,
+  postesCordoalhaExistente: 0,
+  totalPostes: 0,
+  pontosAterramento: 0,
+  hastesAterramento: 0,
+  dutoSubterraneo: 0,
+  caixaSubterranea: 0,
+  caixasEmendaAereo: 0,
+  caixasEmendaExistenteRota: 0,
+  fiberloopInstalados: 0,
+};
+
 /**
  * Consolida métricas do caderno a partir do payload (somente leitura / derivado).
+ * `somenteRe` (Implantação) ignora Rede Cliente: RC entra como 0 e os totais de
+ * fibra, postes e infraestrutura aérea usam só a Rede Externa.
  */
-export function buildResumoCaderno(payload: RelatorioPayload | null | undefined): {
+export function buildResumoCaderno(
+  payload: RelatorioPayload | null | undefined,
+  opts?: { somenteRe?: boolean },
+): {
   re: ResumoCadernoLado;
   rc: ResumoCadernoLado;
   linhas: ResumoCadernoLinha[];
 } {
   const p = payload;
+  const somenteRe = opts?.somenteRe === true;
   const re = buildLado(p?.redeAcesso, p?.lancamentoCabosRe);
-  const rc = buildLado(p?.redeCliente, p?.lancamentoCabosRc);
+  const rc = somenteRe ? LADO_REDE_ZERADO : buildLado(p?.redeCliente, p?.lancamentoCabosRc);
 
   const foAereoRe = metragensPorCapacidadeFo(p?.lancamentoCabosRe, "aereo");
-  const foAereoRc = metragensPorCapacidadeFo(p?.lancamentoCabosRc, "aereo");
+  const foAereoRc = somenteRe
+    ? new Map<number, number>()
+    : metragensPorCapacidadeFo(p?.lancamentoCabosRc, "aereo");
 
   const linhasFoAereo = capacidadesOrdenadas(foAereoRe, foAereoRc).map((cap) =>
     linha(
@@ -272,7 +295,9 @@ export function buildResumoCaderno(payload: RelatorioPayload | null | undefined)
     ),
     ...linhasFoAereo,
     linha("postes-total", "aereo", "TOTAL DE POSTES", "Unid.", re.totalPostes, rc.totalPostes, undefined, {
-      total: totalPostesDeduplicado(re.totalPostes, rc.totalPostes),
+      total: somenteRe
+        ? numOrZero(re.totalPostes)
+        : totalPostesDeduplicado(re.totalPostes, rc.totalPostes),
     }),
     linha(
       "postes-nova",

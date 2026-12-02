@@ -152,7 +152,8 @@ function quantidadeFibrasFoLabel(linhas: ResumoCadernoLinha[]): string {
  */
 export function buildPdfResumoExecutivo(row: RelatorioTransmissao): PdfResumoExecutivo {
   const p = row.payload;
-  const { linhas } = buildResumoCaderno(p);
+  const somenteRe = row.tipo_execucao === "implantacao";
+  const { linhas } = buildResumoCaderno(p, { somenteRe });
 
   return {
     cliente: dash(row.cliente),

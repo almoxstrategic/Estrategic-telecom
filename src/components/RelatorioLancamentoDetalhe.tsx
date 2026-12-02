@@ -26,6 +26,7 @@ import {
 import {
   ABAS_CAMPO,
   ABAS_CAMPO_IMPLANTACAO,
+  ABAS_CAMPO_IMPLANTACAO_GESTOR,
   AccordionBloco,
   CampoCoordenadas,
   CampoQuantidade,
@@ -1015,7 +1016,7 @@ export function RelatorioDetalhe({
   const abasVisiveis = isEmpresarial
     ? ABAS_CAMPO
     : isImplantacao
-      ? ABAS_CAMPO_IMPLANTACAO
+      ? ABAS_CAMPO_IMPLANTACAO_GESTOR
       : ABAS_CAMPO_IMPLANTACAO.filter((aba) => aba.id === "RE");
 
   useEffect(() => {
@@ -1024,9 +1025,12 @@ export function RelatorioDetalhe({
 
   useEffect(() => {
     if (isEmpresarial) return;
-    setAbaAtiva((atual) =>
-      atual === "RE" || (isImplantacao && atual === "teste-otdr") ? atual : "RE",
+    const permitidas = new Set(
+      (isImplantacao ? ABAS_CAMPO_IMPLANTACAO_GESTOR : ABAS_CAMPO_IMPLANTACAO).map(
+        (aba) => aba.id,
+      ),
     );
+    setAbaAtiva((atual) => (permitidas.has(atual) ? atual : "RE"));
   }, [isEmpresarial, isImplantacao]);
 
   const payload = row.payload;
@@ -3017,7 +3021,11 @@ export function RelatorioDetalhe({
         />
       ) : null}
       {abaAtiva === "medicoes" ? (
-        <AbaMedicoes payload={payload} clienteNome={row.cliente} />
+        <AbaMedicoes
+          payload={payload}
+          clienteNome={row.cliente}
+          somenteRe={isImplantacao}
+        />
       ) : null}
       {abaAtiva === "contatos" ? (
         <AbaContatos

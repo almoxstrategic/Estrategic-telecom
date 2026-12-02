@@ -1002,10 +1002,11 @@ export function collectPdfBlocksEscopo(
   const sec = (titulo: string) => (prefix ? `${prefix} · ${titulo}` : titulo);
   const isImplantacao = tipoExecucao === "implantacao";
 
-  // Implantação: exclusivamente RE → OTDR (sem Potência, Óptico, RC ou Equipamentos).
+  // Implantação: RE → OTDR → Equipamentos (sem Potência, Óptico ou RC).
   if (isImplantacao) {
     collectRedeExternaRe(blocks, p, sec, "1");
     pushTesteOtdrSection(blocks, p, tipoExecucao, sec, "2. Teste OTDR (Implantacao)");
+    collectEquipamentosAcessos(blocks, p, sec, "3", true);
     return blocks;
   }
 
@@ -1217,10 +1218,30 @@ export function collectPdfBlocksEscopo(
   // —— Outras Fotos (RC) ——
   collectOutras(blocks, "Outras Fotos (RC)", p?.outrasFotosRc ?? []);
 
-  // 5. Equipamentos e Acessos
-  pushHeading(blocks, sec("5. Equipamentos e Acessos"));
+  collectEquipamentosAcessos(blocks, p, sec, "5");
 
-  // —— Equipamentos no Cliente ——
+  return blocks;
+}
+
+function collectEquipamentosAcessos(
+  blocks: PdfContentBlock[],
+  p: RelatorioPayload | undefined,
+  sec: (titulo: string) => string,
+  numeroSecao: string,
+  incluirTecnologia = false,
+) {
+  pushHeading(blocks, sec(`${numeroSecao}. Equipamentos e Acessos`));
+
+  if (incluirTecnologia) {
+    const meta: PdfAtomicBlock[] = [];
+    pushKvGrid(
+      meta,
+      [{ label: "Tecnologia de Acesso", value: p?.tecnologiaAcesso?.trim() || "" }],
+      2,
+    );
+    for (const b of meta) blocks.push(b);
+  }
+
   pushHeading(blocks, sec("Equipamentos no Cliente"));
   collectGruposCards(blocks, [
     { titulo: "Identificacao SGP no Cliente", grupo: p?.eqClienteSgp },
@@ -1235,7 +1256,6 @@ export function collectPdfBlocksEscopo(
     { comIdentificacao: true },
   );
 
-  // —— Equipamentos na Estação/PPC ——
   pushHeading(blocks, sec("Equipamentos na Estacao/PPC"));
   {
     const meta: PdfAtomicBlock[] = [];
@@ -1268,11 +1288,8 @@ export function collectPdfBlocksEscopo(
     comIdentificacao: false,
   });
 
-  // —— Outras Fotos (Equipamentos) ——
   collectOutras(blocks, "Outras Fotos (Equip. Cliente)", p?.outrasFotosEqCliente ?? []);
   collectOutras(blocks, "Outras Fotos (Estacao)", p?.outrasFotosEqEstacao ?? []);
-
-  return blocks;
 }
 
 export function collectPdfBlocks(row: RelatorioTransmissao): PdfContentBlock[] {
