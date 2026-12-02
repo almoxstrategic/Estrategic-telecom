@@ -14,6 +14,8 @@ import {
   FiltroTipoAtividade,
   filtrarPorTiposAtividade,
 } from "@/components/FiltroTipoAtividade";
+import { FinancialOnly } from "@/components/KpiDisplayModeToggle";
+import { useKpiDisplayMode } from "@/lib/kpi-display-mode-store";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -145,6 +147,7 @@ function agregarVolumeDiarioToa(rows: ToaImportacaoRow[]) {
 }
 
 export function EstimativaVolume() {
+  const { isApresentacao } = useKpiDisplayMode();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<ToaImportacaoRow[]>([]);
@@ -528,7 +531,11 @@ export function EstimativaVolume() {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div
+            className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${
+              isApresentacao ? "xl:grid-cols-3" : "xl:grid-cols-4"
+            }`}
+          >
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-2">
                 <CalendarDays className="h-5 w-5 shrink-0 text-primary" />
@@ -590,23 +597,25 @@ export function EstimativaVolume() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2">
-                <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
-                <span className="text-sm font-medium text-muted-foreground">
-                  Valor Estimado (Projeção)
-                </span>
+            <FinancialOnly>
+              <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
+                  <span className="text-sm font-medium text-muted-foreground">
+                    Valor Estimado (Projeção)
+                  </span>
+                </div>
+                <div className="mt-3 text-3xl font-bold tabular-nums text-green-600">
+                  {formatReceita(estimativa.valorEstimado)}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Receita atual: {formatReceita(estimativa.receitaAtual)}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Ticket médio: {formatReceita(estimativa.ticketMedio)}
+                </p>
               </div>
-              <div className="mt-3 text-3xl font-bold tabular-nums text-green-600">
-                {formatReceita(estimativa.valorEstimado)}
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Receita atual: {formatReceita(estimativa.receitaAtual)}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ticket médio: {formatReceita(estimativa.ticketMedio)}
-              </p>
-            </div>
+            </FinancialOnly>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

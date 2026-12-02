@@ -8,6 +8,7 @@ import { AnaliseComportamento } from "@/components/AnaliseComportamento";
 import { EstimativaVolume } from "@/components/EstimativaVolume";
 import { KpiDesempenhoTecnicos } from "@/components/KpiDesempenhoTecnicos";
 import { KpiDetalhamentoNotas } from "@/components/KpiDetalhamentoNotas";
+import { KpiDisplayModeToggle } from "@/components/KpiDisplayModeToggle";
 import { KpiVolumeNotas } from "@/components/KpiVolumeNotas";
 import { MotivosQuebra } from "@/components/MotivosQuebra";
 import { UltimaImportacaoStamp } from "@/components/UltimaImportacaoStamp";
@@ -1371,9 +1372,12 @@ function KpisPage() {
               />
             </div>
           </div>
-          <Link to="/admin" className="text-sm font-semibold text-primary hover:underline">
-            ← Voltar ao painel
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <KpiDisplayModeToggle />
+            <Link to="/admin" className="text-sm font-semibold text-primary hover:underline">
+              ← Voltar ao painel
+            </Link>
+          </div>
         </div>
 
         {isEstimativaVolume ? (

@@ -31,6 +31,8 @@ import {
   FiltroTipoAtividade,
   filtrarPorTiposAtividade,
 } from "@/components/FiltroTipoAtividade";
+import { FinancialOnly } from "@/components/KpiDisplayModeToggle";
+import { useKpiDisplayMode } from "@/lib/kpi-display-mode-store";
 import type { KpiTopTecnico } from "@/lib/logistica-types";
 import { extrairTiposAtividadeUnicos } from "@/lib/filtro-tipo-atividade";
 import { formatQuantidade } from "@/lib/parse-locale-number";
@@ -407,11 +409,18 @@ function formatPct(valor: number): string {
 const GRID_HISTORICO =
   "grid grid-cols-[minmax(90px,1fr)_minmax(80px,0.9fr)_minmax(70px,0.7fr)_minmax(140px,1.4fr)_minmax(70px,0.7fr)_minmax(110px,1.1fr)_minmax(90px,1fr)_minmax(80px,0.8fr)_minmax(90px,0.9fr)_minmax(100px,1fr)_minmax(60px,0.6fr)_minmax(100px,1fr)] gap-2";
 
+const GRID_HISTORICO_APRESENTACAO =
+  "grid grid-cols-[minmax(90px,1fr)_minmax(80px,0.9fr)_minmax(70px,0.7fr)_minmax(140px,1.4fr)_minmax(70px,0.7fr)_minmax(110px,1.1fr)_minmax(90px,1fr)_minmax(80px,0.8fr)_minmax(90px,0.9fr)_minmax(100px,1fr)_minmax(60px,0.6fr)] gap-2";
+
 function TabelaDetalhamentoAnalitico({
   rows,
 }: {
   rows: AnaliticoHistoricoRow[];
 }) {
+  const { isApresentacao } = useKpiDisplayMode();
+  const gridHistorico = isApresentacao
+    ? GRID_HISTORICO_APRESENTACAO
+    : GRID_HISTORICO;
   const [busca, setBusca] = useState("");
   const resumo = useMemo(() => resumirAnaliticoHistorico(rows), [rows]);
 
@@ -462,7 +471,7 @@ function TabelaDetalhamentoAnalitico({
       ) : (
         <div className="w-full overflow-x-auto">
           <div
-            className={`${GRID_HISTORICO} min-w-[1280px] items-end border-b border-border px-2 py-2 text-[11px] font-semibold leading-tight text-muted-foreground`}
+            className={`${gridHistorico} min-w-[1180px] items-end border-b border-border px-2 py-2 text-[11px] font-semibold leading-tight text-muted-foreground`}
           >
             <span className="text-left">NR_CONTRATO</span>
             <span className="text-center">CD_OS</span>
@@ -475,13 +484,15 @@ function TabelaDetalhamentoAnalitico({
             <span className="text-center">DH_BAIXA</span>
             <span className="text-left">TIPO_EDIFICACAO</span>
             <span className="text-center">QTDE</span>
-            <span className="text-right">VALOR_SERVICO</span>
+            {!isApresentacao ? (
+              <span className="text-right">VALOR_SERVICO</span>
+            ) : null}
           </div>
           <div className="max-h-[28rem] overflow-y-auto">
             {linhas.map((row, idx) => (
               <div
                 key={row.id ?? `${row.cd_os}-${row.dh_baixa}-${idx}`}
-                className={`${GRID_HISTORICO} min-w-[1280px] items-center border-b border-border/60 px-2 py-2 text-xs`}
+                className={`${gridHistorico} min-w-[1180px] items-center border-b border-border/60 px-2 py-2 text-xs`}
               >
                 <span className="tabular-nums">{row.nr_contrato || "—"}</span>
                 <span className="text-center tabular-nums">
@@ -520,14 +531,16 @@ function TabelaDetalhamentoAnalitico({
                     ? "—"
                     : formatQuantidade(Number(row.qtde))}
                 </span>
-                <span className="text-right font-medium tabular-nums text-green-700">
-                  {formatReceita(Number(row.valor_servico) || 0)}
-                </span>
+                {!isApresentacao ? (
+                  <span className="text-right font-medium tabular-nums text-green-700">
+                    {formatReceita(Number(row.valor_servico) || 0)}
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
           <div
-            className={`${GRID_HISTORICO} min-w-[1280px] items-center border-t border-border bg-muted/40 px-2 py-3 text-xs font-semibold`}
+            className={`${gridHistorico} min-w-[1180px] items-center border-t border-border bg-muted/40 px-2 py-3 text-xs font-semibold`}
           >
             <span>Total ({formatQuantidade(resumo.totalNotas)})</span>
             <span />
@@ -540,9 +553,11 @@ function TabelaDetalhamentoAnalitico({
             <span />
             <span />
             <span />
-            <span className="text-right tabular-nums text-green-700">
-              {formatReceita(resumo.receitaTotal)}
-            </span>
+            {!isApresentacao ? (
+              <span className="text-right tabular-nums text-green-700">
+                {formatReceita(resumo.receitaTotal)}
+              </span>
+            ) : null}
           </div>
         </div>
       )}
@@ -558,6 +573,7 @@ function KpiDesempenhoHistoricoAnalitico({
   rows: AnaliticoHistoricoRow[];
   filtroPeriodo: KpiFiltroPeriodo;
 }) {
+  const { isApresentacao } = useKpiDisplayMode();
   const rowsFiltradas = useMemo(
     () => filtrarAnaliticoPorDhBaixa(rows, filtroPeriodo),
     [rows, filtroPeriodo],
@@ -578,7 +594,11 @@ function KpiDesempenhoHistoricoAnalitico({
         (filtro por DH_BAIXA).
       </div>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div
+        className={`mb-6 grid grid-cols-1 gap-4 ${
+          isApresentacao ? "md:grid-cols-1" : "md:grid-cols-2"
+        }`}
+      >
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <div className="flex items-center gap-2">
             <ClipboardCheck className="h-5 w-5 shrink-0 text-green-600" />
@@ -590,17 +610,19 @@ function KpiDesempenhoHistoricoAnalitico({
             {formatQuantidade(resumo.totalNotas)}
           </div>
         </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-5">
-          <div className="flex items-center gap-2">
-            <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
-            <span className="text-sm font-medium text-muted-foreground">
-              Receita (Analítico)
-            </span>
+        <FinancialOnly>
+          <div className="rounded-xl border border-gray-200 bg-white p-5">
+            <div className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
+              <span className="text-sm font-medium text-muted-foreground">
+                Receita (Analítico)
+              </span>
+            </div>
+            <div className="mt-3 text-3xl font-bold text-green-600">
+              {formatReceita(resumo.receitaTotal)}
+            </div>
           </div>
-          <div className="mt-3 text-3xl font-bold text-green-600">
-            {formatReceita(resumo.receitaTotal)}
-          </div>
-        </div>
+        </FinancialOnly>
       </div>
 
       <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -786,6 +808,7 @@ function KpiDesempenhoProjecaoToa({
   });
   const [isTabelaPrecosOpen, setIsTabelaPrecosOpen] = useState(false);
   const [buscaTipoOs, setBuscaTipoOs] = useState("");
+  const { isApresentacao } = useKpiDisplayMode();
   const [valoresEditados, setValoresEditados] = useState<Record<string, string>>(
     {},
   );
@@ -1378,7 +1401,7 @@ function KpiDesempenhoProjecaoToa({
     });
 
     const ordenados = [...comProjecao].sort((a, b) => {
-      if (rankMode === "financeiro") {
+      if (!isApresentacao && rankMode === "financeiro") {
         return b.receitaGanha - a.receitaGanha;
       }
       return b.notasProdutivas - a.notasProdutivas;
@@ -2078,7 +2101,11 @@ function KpiDesempenhoProjecaoToa({
               ? "Histórico geral — Analítico Claro (faturamento real) e TOA (projeção) consolidados. Use as abas abaixo para alternar o detalhamento."
               : "Modo comparação — Analítico Claro e TOA disponíveis no período. Use as abas abaixo para alternar o detalhamento."}
           </div>
-          <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div
+            className={`mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 ${
+              isApresentacao ? "lg:grid-cols-4" : "lg:grid-cols-3"
+            }`}
+          >
             <div className="rounded-xl border border-gray-200 bg-white p-5">
               <div className="flex items-center gap-2">
                 <ClipboardCheck className="h-5 w-5 shrink-0 text-emerald-600" />
@@ -2104,20 +2131,22 @@ function KpiDesempenhoProjecaoToa({
                 {formatQuantidade(totalNotasToa)}
               </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-white p-5">
-              <div className="flex items-center gap-2">
-                <DollarSign className="h-5 w-5 shrink-0 text-emerald-600" />
-                <span className="text-sm font-medium text-muted-foreground">
-                  Receita (Analítico)
-                  {periodoAnaliticoLabel
-                    ? ` - ${periodoAnaliticoLabel}`
-                    : ""}
-                </span>
+            <FinancialOnly>
+              <div className="rounded-xl border border-gray-200 bg-white p-5">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 shrink-0 text-emerald-600" />
+                  <span className="text-sm font-medium text-muted-foreground">
+                    Receita (Analítico)
+                    {periodoAnaliticoLabel
+                      ? ` - ${periodoAnaliticoLabel}`
+                      : ""}
+                  </span>
+                </div>
+                <div className="mt-3 text-3xl font-bold text-emerald-600">
+                  {formatReceita(resumoAnalitico.receitaTotal)}
+                </div>
               </div>
-              <div className="mt-3 text-3xl font-bold text-emerald-600">
-                {formatReceita(resumoAnalitico.receitaTotal)}
-              </div>
-            </div>
+            </FinancialOnly>
             <button
               type="button"
               onClick={() => abrirDetalheNotas("produtivas")}
@@ -2150,21 +2179,27 @@ function KpiDesempenhoProjecaoToa({
                 {formatQuantidade(totalPerdaNotas)}
               </div>
             </button>
-            <div className="rounded-xl border border-gray-200 bg-white p-5">
-              <div className="flex items-center gap-2">
-                <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
-                <span className="text-sm font-medium text-muted-foreground">
-                  Receita (TOA)
-                </span>
+            <FinancialOnly>
+              <div className="rounded-xl border border-gray-200 bg-white p-5">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
+                  <span className="text-sm font-medium text-muted-foreground">
+                    Receita (TOA)
+                  </span>
+                </div>
+                <div className="mt-3 text-3xl font-bold text-green-600">
+                  {formatReceita(receitaTotal)}
+                </div>
               </div>
-              <div className="mt-3 text-3xl font-bold text-green-600">
-                {formatReceita(receitaTotal)}
-              </div>
-            </div>
+            </FinancialOnly>
           </div>
         </>
       ) : (
-        <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div
+          className={`mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 ${
+            isApresentacao ? "md:grid-cols-3" : "md:grid-cols-4"
+          }`}
+        >
           <div className="rounded-xl border border-gray-200 bg-white p-5">
             <div className="flex items-center gap-2">
               <ClipboardCheck className="h-5 w-5 shrink-0 text-blue-600" />
@@ -2208,17 +2243,19 @@ function KpiDesempenhoProjecaoToa({
               {formatQuantidade(totalPerdaNotas)}
             </div>
           </button>
-          <div className="rounded-xl border border-gray-200 bg-white p-5">
-            <div className="flex items-center gap-2">
-              <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
-              <span className="text-sm font-medium text-muted-foreground">
-                Receita (TOA)
-              </span>
+          <FinancialOnly>
+            <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <div className="flex items-center gap-2">
+                <DollarSign className="h-5 w-5 shrink-0 text-green-600" />
+                <span className="text-sm font-medium text-muted-foreground">
+                  Receita (TOA)
+                </span>
+              </div>
+              <div className="mt-3 text-3xl font-bold text-green-600">
+                {formatReceita(receitaTotal)}
+              </div>
             </div>
-            <div className="mt-3 text-3xl font-bold text-green-600">
-              {formatReceita(receitaTotal)}
-            </div>
-          </div>
+          </FinancialOnly>
         </div>
       )}
 
@@ -2229,34 +2266,36 @@ function KpiDesempenhoProjecaoToa({
             <span className="leading-snug">{tituloVisaoGeral}</span>
           </h2>
           <div className="flex flex-wrap items-center justify-end gap-3">
-            <div
-              className="inline-flex rounded-lg border border-border bg-muted/40 p-1"
-              role="group"
-              aria-label="Modo de ranking do gráfico"
-            >
-              <button
-                type="button"
-                onClick={() => setRankMode("quantidade")}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                  rankMode === "quantidade"
-                    ? "bg-white text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+            <FinancialOnly>
+              <div
+                className="inline-flex rounded-lg border border-border bg-muted/40 p-1"
+                role="group"
+                aria-label="Modo de ranking do gráfico"
               >
-                Rank de Notas
-              </button>
-              <button
-                type="button"
-                onClick={() => setRankMode("financeiro")}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                  rankMode === "financeiro"
-                    ? "bg-white text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Rank Financeiro
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setRankMode("quantidade")}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    rankMode === "quantidade"
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Rank de Notas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRankMode("financeiro")}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    rankMode === "financeiro"
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Rank Financeiro
+                </button>
+              </div>
+            </FinancialOnly>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               Visualizar:
               <select
@@ -2326,13 +2365,17 @@ function KpiDesempenhoProjecaoToa({
                         <p className="font-bold">{item.nomeCompleto}</p>
                         <p className="text-green-600">
                           Notas Produtivas:{" "}
-                          {formatQuantidade(item.notasProdutivas)} -{" "}
-                          {formatReceita(item.receitaGanha)}
+                          {formatQuantidade(item.notasProdutivas)}
+                          {!isApresentacao
+                            ? ` - ${formatReceita(item.receitaGanha)}`
+                            : ""}
                         </p>
                         <p className="text-red-600">
                           Notas Improdutivas:{" "}
-                          {formatQuantidade(item.notasImprodutivas)} -{" "}
-                          {formatReceita(item.receitaPerda)}
+                          {formatQuantidade(item.notasImprodutivas)}
+                          {!isApresentacao
+                            ? ` - ${formatReceita(item.receitaPerda)}`
+                            : ""}
                         </p>
                         <p className="text-gray-700">
                           Aproveitamento:{" "}
@@ -2488,37 +2531,39 @@ function KpiDesempenhoProjecaoToa({
                 </button>
               </div>
 
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground">
-                    <TrendingUp className="h-4 w-4 text-primary" />
-                    Aumento (%)
-                  </span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={percentualAumentoTexto}
-                    onChange={(e) =>
-                      atualizarPercentualAumento(e.target.value)
-                    }
-                    placeholder="0"
-                    aria-label="Aumento percentual"
-                    className="w-24 rounded-md border border-gray-300 bg-background px-3 py-2 text-sm tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-green-500"
-                  />
-                </label>
+              <FinancialOnly>
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground">
+                      <TrendingUp className="h-4 w-4 text-primary" />
+                      Aumento (%)
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={percentualAumentoTexto}
+                      onChange={(e) =>
+                        atualizarPercentualAumento(e.target.value)
+                      }
+                      placeholder="0"
+                      aria-label="Aumento percentual"
+                      className="w-24 rounded-md border border-gray-300 bg-background px-3 py-2 text-sm tabular-nums text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-green-500"
+                    />
+                  </label>
 
-                <div
-                  className="flex shrink-0 flex-col items-end justify-center rounded-lg border border-gray-200 bg-gray-50 px-4 py-1.5 shadow-sm"
-                  title="Soma da receita faturável dos técnicos no período"
-                >
-                  <span className="text-xs text-gray-500">
-                    Total (Receita Gerada)
-                  </span>
-                  <span className="text-sm font-bold tabular-nums text-green-600">
-                    {formatReceita(totalReceitaPainel)}
-                  </span>
+                  <div
+                    className="flex shrink-0 flex-col items-end justify-center rounded-lg border border-gray-200 bg-gray-50 px-4 py-1.5 shadow-sm"
+                    title="Soma da receita faturável dos técnicos no período"
+                  >
+                    <span className="text-xs text-gray-500">
+                      Total (Receita Gerada)
+                    </span>
+                    <span className="text-sm font-bold tabular-nums text-green-600">
+                      {formatReceita(totalReceitaPainel)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              </FinancialOnly>
             </div>
 
             <div className="relative max-h-[32rem] overflow-auto rounded-lg border border-gray-100">
@@ -2536,19 +2581,23 @@ function KpiDesempenhoProjecaoToa({
                     <th className="bg-white px-3 py-2 text-right font-semibold">
                       Aproveitamento
                     </th>
-                    <th className="bg-white px-3 py-2 text-right font-semibold">
-                      Perda
-                    </th>
-                    <th className="bg-white px-3 py-2 text-right font-semibold">
-                      Lucro
-                    </th>
+                    {!isApresentacao ? (
+                      <>
+                        <th className="bg-white px-3 py-2 text-right font-semibold">
+                          Perda
+                        </th>
+                        <th className="bg-white px-3 py-2 text-right font-semibold">
+                          Lucro
+                        </th>
+                      </>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
                   {dadosPainelTecnicos.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={isApresentacao ? 5 : 7}
                         className="px-3 py-8 text-center text-muted-foreground"
                       >
                         Nenhum técnico no período selecionado.
@@ -2589,12 +2638,16 @@ function KpiDesempenhoProjecaoToa({
                         >
                           {formatPct(row.aproveitamento)}
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-red-600">
-                          {formatReceita(row.perda)}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums font-medium text-green-600">
-                          {formatReceita(row.lucro)}
-                        </td>
+                        {!isApresentacao ? (
+                          <>
+                            <td className="px-3 py-2 text-right tabular-nums text-red-600">
+                              {formatReceita(row.perda)}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium text-green-600">
+                              {formatReceita(row.lucro)}
+                            </td>
+                          </>
+                        ) : null}
                       </tr>
                     ))
                   )}
@@ -2640,7 +2693,7 @@ function KpiDesempenhoProjecaoToa({
             ) : null}
           </div>
 
-          {activeTab === "toa" ? (
+          {activeTab === "toa" && !isApresentacao ? (
             <div className="flex items-center gap-4">
               <label className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground">
@@ -2818,9 +2871,11 @@ function KpiDesempenhoProjecaoToa({
                       <th className={`${TH_OS_TOA} bg-white text-center`}>
                         {cabecalhoOrdenavel("Status da nota", "statusNota")}
                       </th>
-                      <th className={`${TH_OS_TOA} bg-white text-center`}>
-                        {cabecalhoOrdenavel("Receita", "receita")}
-                      </th>
+                      {!isApresentacao ? (
+                        <th className={`${TH_OS_TOA} bg-white text-center`}>
+                          {cabecalhoOrdenavel("Receita", "receita")}
+                        </th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -2932,18 +2987,20 @@ function KpiDesempenhoProjecaoToa({
                           >
                             {row.statusNota}
                           </td>
-                          <td
-                            className={`${TD_OS_TOA} text-center font-bold tabular-nums ${
-                              ganhoReal
-                                ? "text-green-600"
-                                : perdaReal
-                                  ? "text-red-600"
-                                  : "text-gray-500"
-                            }`}
-                            title={formatReceita(receitaExibida)}
-                          >
-                            {formatReceita(receitaExibida)}
-                          </td>
+                          {!isApresentacao ? (
+                            <td
+                              className={`${TD_OS_TOA} text-center font-bold tabular-nums ${
+                                ganhoReal
+                                  ? "text-green-600"
+                                  : perdaReal
+                                    ? "text-red-600"
+                                    : "text-gray-500"
+                              }`}
+                              title={formatReceita(receitaExibida)}
+                            >
+                              {formatReceita(receitaExibida)}
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })}
@@ -3065,14 +3122,16 @@ function KpiDesempenhoProjecaoToa({
                       Categorias
                     </th>
                     <th className={`${TH_OS_TOA} text-center`}>Status nota</th>
-                    <th className={`${TH_OS_TOA} text-center`}>Receita</th>
+                    {!isApresentacao ? (
+                      <th className={`${TH_OS_TOA} text-center`}>Receita</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
                   {osDetalheCardFiltradas.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={17}
+                        colSpan={isApresentacao ? 16 : 17}
                         className="px-3 py-8 text-center text-[11px] text-muted-foreground"
                       >
                         Nenhuma O.S. para exibir.
@@ -3172,18 +3231,20 @@ function KpiDesempenhoProjecaoToa({
                               {row.statusNota}
                             </span>
                           </td>
-                          <td
-                            className={`${TD_OS_TOA} text-center tabular-nums ${
-                              ganhoReal
-                                ? "font-medium text-green-600"
-                                : perdaReal
-                                  ? "font-medium text-red-600"
-                                  : "font-normal text-gray-400"
-                            }`}
-                            title={formatReceita(receitaExibida)}
-                          >
-                            {formatReceita(receitaExibida)}
-                          </td>
+                          {!isApresentacao ? (
+                            <td
+                              className={`${TD_OS_TOA} text-center tabular-nums ${
+                                ganhoReal
+                                  ? "font-medium text-green-600"
+                                  : perdaReal
+                                    ? "font-medium text-red-600"
+                                    : "font-normal text-gray-400"
+                              }`}
+                              title={formatReceita(receitaExibida)}
+                            >
+                              {formatReceita(receitaExibida)}
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })
@@ -3219,7 +3280,9 @@ function KpiDesempenhoProjecaoToa({
                 <p className="mt-1 text-sm text-muted-foreground">
                   {loadingToaModal
                     ? "Carregando O.S. do período selecionado..."
-                    : `${formatQuantidade(osDoTecnico.length)} O.S. no período selecionado · Receita: ${formatReceita(receitaPeriodoModal)}`}
+                    : isApresentacao
+                      ? `${formatQuantidade(osDoTecnico.length)} O.S. no período selecionado`
+                      : `${formatQuantidade(osDoTecnico.length)} O.S. no período selecionado · Receita: ${formatReceita(receitaPeriodoModal)}`}
                 </p>
               </div>
               <button
@@ -3455,14 +3518,16 @@ function KpiDesempenhoProjecaoToa({
                     <th className="px-3 py-2 font-semibold">Tipo OS</th>
                     <th className="px-3 py-2 font-semibold">Cod Baixa</th>
                     <th className="px-3 py-2 font-semibold">Status</th>
-                    <th className="px-3 py-2 font-semibold">Receita</th>
+                    {!isApresentacao ? (
+                      <th className="px-3 py-2 font-semibold">Receita</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
                   {loadingToaModal ? (
                     <tr>
                       <td
-                        colSpan={11}
+                        colSpan={isApresentacao ? 10 : 11}
                         className="px-3 py-8 text-center text-muted-foreground"
                       >
                         Carregando O.S. do período...
@@ -3471,7 +3536,7 @@ function KpiDesempenhoProjecaoToa({
                   ) : osDoTecnicoTabela.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={11}
+                        colSpan={isApresentacao ? 10 : 11}
                         className="px-3 py-8 text-center text-muted-foreground"
                       >
                         Nenhuma O.S. para exibir.
@@ -3530,23 +3595,25 @@ function KpiDesempenhoProjecaoToa({
                           <td className="px-3 py-2 text-gray-700">
                             {os.status || "—"}
                           </td>
-                          <td
-                            className={`whitespace-nowrap px-3 py-2 tabular-nums ${
-                              ganhoReal
-                                ? "font-medium text-green-600"
-                                : perdaReal
-                                  ? "font-medium text-red-600"
-                                  : "font-normal text-gray-400"
-                            }`}
-                          >
-                            {formatReceita(
-                              perdaReal
-                                ? -Math.abs(valorCatalogo)
-                                : valorNota > 0
-                                  ? valorNota
-                                  : valorCatalogo,
-                            )}
-                          </td>
+                          {!isApresentacao ? (
+                            <td
+                              className={`whitespace-nowrap px-3 py-2 tabular-nums ${
+                                ganhoReal
+                                  ? "font-medium text-green-600"
+                                  : perdaReal
+                                    ? "font-medium text-red-600"
+                                    : "font-normal text-gray-400"
+                              }`}
+                            >
+                              {formatReceita(
+                                perdaReal
+                                  ? -Math.abs(valorCatalogo)
+                                  : valorNota > 0
+                                    ? valorNota
+                                    : valorCatalogo,
+                              )}
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })
