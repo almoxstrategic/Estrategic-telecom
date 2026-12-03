@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardList, Download, Plus, Search, Users } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, FileDown, Loader2, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { ClienteOperadoraSelect } from "@/components/ClienteOperadoraSelect";
@@ -36,6 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DEFAULT_CLIENTE_OPERADORA,
   despacharRelatorioTransmissao,
+  fetchRelatorioTransmissaoById,
   fetchRelatoriosTransmissaoAdmin,
   labelTecnicosAtribuidos,
   subscribeRelatoriosTransmissao,
@@ -53,6 +54,7 @@ import {
   baixarRelatorioFotosZip,
   RelatorioSemFotosError,
 } from "@/lib/relatorio-fotos-zip";
+import { gerarPDFRelatorio } from "@/lib/pdf/gerar-pdf-relatorio";
 
 export const Route = createFileRoute("/admin/transmissao/")({
   head: () => ({
@@ -101,11 +103,15 @@ function correspondeBusca(row: RelatorioTransmissao, termo: string): boolean {
 function RelatorioCard({
   row,
   zipLabel,
+  pdfLabel,
   onBaixarZip,
+  onExportarPdf,
 }: {
   row: RelatorioTransmissao;
   zipLabel?: string;
+  pdfLabel?: string;
   onBaixarZip: (row: RelatorioTransmissao) => void;
+  onExportarPdf?: (row: RelatorioTransmissao) => void;
 }) {
   const cardTone =
     row.status === "avisado"
@@ -161,7 +167,7 @@ function RelatorioCard({
         </div>
       </dl>
       </Link>
-      <div className="px-4 pb-4">
+      <div className="flex flex-wrap gap-2 px-4 pb-4">
         <Button
           type="button"
           variant="outline"
@@ -172,6 +178,22 @@ function RelatorioCard({
           <Download className="h-4 w-4" />
           {zipLabel ?? "Baixar Arquivos (ZIP)"}
         </Button>
+        {onExportarPdf ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={Boolean(pdfLabel)}
+            onClick={() => onExportarPdf(row)}
+          >
+            {pdfLabel ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <FileDown className="h-4 w-4" />
+            )}
+            {pdfLabel ?? "Exportar Relatório PDF"}
+          </Button>
+        ) : null}
       </div>
     </article>
   );
@@ -439,6 +461,7 @@ function AdminTransmissaoPage() {
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusAberto>("todos");
   const [zipProgresso, setZipProgresso] = useState<Record<string, string>>({});
+  const [pdfGerando, setPdfGerando] = useState<Record<string, boolean>>({});
   const [novaOsAberta, setNovaOsAberta] = useState(false);
   const [gestaoEquipesAberta, setGestaoEquipesAberta] = useState(false);
   const [equipesRefreshKey, setEquipesRefreshKey] = useState(0);
@@ -543,6 +566,24 @@ function AdminTransmissaoPage() {
       });
     }
   }, [zipProgresso]);
+
+  const exportarPdf = useCallback(async (row: RelatorioTransmissao) => {
+    if (pdfGerando[row.id]) return;
+    setPdfGerando((prev) => ({ ...prev, [row.id]: true }));
+    try {
+      const completo = await fetchRelatorioTransmissaoById(row.id);
+      await gerarPDFRelatorio(completo);
+      toast.success("PDF gerado com sucesso.");
+    } catch (err) {
+      toast.error((err as Error).message || "Não foi possível gerar o PDF.");
+    } finally {
+      setPdfGerando((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+    }
+  }, [pdfGerando]);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -693,7 +734,9 @@ function AdminTransmissaoPage() {
                   key={row.id}
                   row={row}
                   zipLabel={zipProgresso[row.id]}
+                  pdfLabel={pdfGerando[row.id] ? "Gerando PDF..." : undefined}
                   onBaixarZip={(item) => void baixarZip(item)}
+                  onExportarPdf={(item) => void exportarPdf(item)}
                 />
               ))
             )}

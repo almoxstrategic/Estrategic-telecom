@@ -376,15 +376,7 @@ function drawCabecalhoCompleto(ctx: LayoutCtx): number {
   });
   y += 12;
 
-  const col3 = CONTENT_W / 3;
-  // Cabeçalho essencial: Operadora, Cliente, OS/WF (topo), Cidade, Início.
-  drawField(page, font, fontBold, MARGIN_X, y, col3 - 8, "Operadora", cabecalho.operadora);
-  drawField(page, font, fontBold, MARGIN_X + col3, y, col3 - 8, "Cliente", cabecalho.cliente);
-  drawField(page, font, fontBold, MARGIN_X + col3 * 2, y, col3 - 8, "Cidade", cabecalho.cidade);
-  y += 32;
-
-  drawField(page, font, fontBold, MARGIN_X, y, col3 - 8, "Início", cabecalho.dataInicio);
-  y += 34;
+  y = drawCamposInstitucionais(ctx, y);
 
   page.drawLine({
     start: { x: MARGIN_X, y: topToPdfY(y) },
@@ -396,43 +388,57 @@ function drawCabecalhoCompleto(ctx: LayoutCtx): number {
   return y;
 }
 
-function drawCabecalhoContinuacao(ctx: LayoutCtx): number {
+function drawCamposInstitucionais(ctx: LayoutCtx, y: number): number {
   const { page, font, fontBold, cabecalho } = ctx;
-  let y = MARGIN_TOP;
+  const col3 = CONTENT_W / 3;
+  drawField(page, font, fontBold, MARGIN_X, y, col3 - 8, "Operadora", cabecalho.operadora);
+  drawField(page, font, fontBold, MARGIN_X + col3, y, col3 - 8, "Cliente", cabecalho.cliente);
+  drawField(page, font, fontBold, MARGIN_X + col3 * 2, y, col3 - 8, "Tipo de Relatório", cabecalho.tipoExecucao);
+  y += 32;
+  drawField(page, font, fontBold, MARGIN_X, y, col3 * 2 - 8, "Endereço", cabecalho.endereco);
+  drawField(page, font, fontBold, MARGIN_X + col3 * 2, y, col3 - 8, "Equipe", cabecalho.empreiteira);
+  y += 32;
+  drawField(page, font, fontBold, MARGIN_X, y, col3 - 8, "Cidade", cabecalho.cidade);
+  drawField(page, font, fontBold, MARGIN_X + col3, y, col3 - 8, "Data", cabecalho.dataInicio);
+  drawField(page, font, fontBold, MARGIN_X + col3 * 2, y, col3 - 8, "OS/WF", cabecalho.osWf);
+  y += 34;
+  return y;
+}
+
+/** Baseline (a partir do topo) da linha única nas páginas 2+. */
+const CONTINUACAO_TEXTO_FROM_TOP = MARGIN_TOP + 18;
+const CONTINUACAO_PAGINA_LARGURA = 96;
+
+function drawCabecalhoContinuacao(ctx: LayoutCtx): number {
+  const { page, fontBold, cabecalho } = ctx;
   page.drawRectangle({
     x: 0,
-    y: PAGE_H - 6,
+    y: PAGE_H - 5,
     width: PAGE_W,
-    height: 6,
+    height: 5,
     color: COR_ACCENT,
   });
-  y += 8;
-  const title = sanitizePdfText(`OS/WF ${cabecalho.osWf}`);
-  page.drawText(title, {
+  const titulo = truncate(
+    `Relatório de Transmissão — OS/WF ${cabecalho.osWf}`,
+    fontBold,
+    9,
+    CONTENT_W - CONTINUACAO_PAGINA_LARGURA,
+  );
+  page.drawText(titulo, {
     x: MARGIN_X,
-    y: topToPdfY(y + 11),
-    size: 10,
+    y: topToPdfY(CONTINUACAO_TEXTO_FROM_TOP),
+    size: 9,
     font: fontBold,
     color: COR_TEXTO,
   });
-  const op = sanitizePdfText(cabecalho.operadora);
-  const ow = font.widthOfTextAtSize(op, 9);
-  page.drawText(op, {
-    x: PAGE_W - MARGIN_X - ow,
-    y: topToPdfY(y + 11),
-    size: 9,
-    font,
-    color: COR_MUTED,
-  });
-  y += 18;
+  const linha = CONTINUACAO_TEXTO_FROM_TOP + 8;
   page.drawLine({
-    start: { x: MARGIN_X, y: topToPdfY(y) },
-    end: { x: PAGE_W - MARGIN_X, y: topToPdfY(y) },
-    thickness: 0.6,
+    start: { x: MARGIN_X, y: topToPdfY(linha) },
+    end: { x: PAGE_W - MARGIN_X, y: topToPdfY(linha) },
+    thickness: 0.5,
     color: COR_LINE,
   });
-  y += 12;
-  return y;
+  return linha + 12;
 }
 
 async function newPage(ctx: LayoutCtx, first: boolean): Promise<void> {
@@ -598,7 +604,7 @@ function photoRowMetrics(
   const titleH = withTitle ? (compact ? 14 : PHOTO_TITLE_H) : 0;
   const captionH = withCaption
     ? compact
-      ? 12
+      ? 22
       : withTitle
         ? PHOTO_LEGEND_H
         : CAPTION_H
@@ -648,10 +654,7 @@ async function drawPhotoRow(
     const legendTop = y + cellH;
     const captionRaw = item.caption?.trim() ?? "";
     if (captionRaw) {
-      const lines = wrapText(captionRaw, ctx.font, 7.5, cellW - 4).slice(
-        0,
-        titleH > 0 ? 3 : 1,
-      );
+      const lines = wrapText(captionRaw, ctx.font, 7.5, cellW - 4).slice(0, titleH > 0 ? 3 : 2);
       let ly = legendTop + 10;
       for (const line of lines) {
         const lw = ctx.font.widthOfTextAtSize(line, 7.5);
@@ -1332,23 +1335,12 @@ async function drawMedicoesTable(
     return;
   }
 
-  await drawResumoSectionTitle(ctx, tituloBlocoResumo(bloco));
-
   const somenteRe = opts?.somenteRe === true;
   const colLabel = somenteRe ? CONTENT_W * 0.55 : CONTENT_W * 0.28;
   const colVal = somenteRe ? CONTENT_W * 0.45 : CONTENT_W * 0.14;
   const colTotal = CONTENT_W * 0.14;
   const headerH = 16;
   const rowH = 13;
-
-  await ensureSpace(ctx, headerH + rowH + 4);
-  ctx.page.drawRectangle({
-    x: MARGIN_X,
-    y: topToPdfY(ctx.yFromTop + headerH),
-    width: CONTENT_W,
-    height: headerH,
-    color: COR_GRAY_ROW,
-  });
   const headers: [string, number][] = somenteRe
     ? [
         ["Resumo RE", MARGIN_X + 2],
@@ -1361,20 +1353,36 @@ async function drawMedicoesTable(
         ["Valor", MARGIN_X + colLabel + colVal + colTotal + 2],
         ["Resumo RC", MARGIN_X + colLabel + colVal * 2 + colTotal + 2],
       ];
-  for (const [lab, x] of headers) {
-    ctx.page.drawText(sanitizePdfText(lab), {
-      x,
-      y: topToPdfY(ctx.yFromTop + 11),
-      size: 6.5,
-      font: ctx.fontBold,
-      color: COR_MUTED,
+
+  const paintHeader = () => {
+    ctx.page.drawRectangle({
+      x: MARGIN_X,
+      y: topToPdfY(ctx.yFromTop + headerH),
+      width: CONTENT_W,
+      height: headerH,
+      color: COR_GRAY_ROW,
     });
-  }
-  ctx.yFromTop += headerH;
+    for (const [lab, x] of headers) {
+      ctx.page.drawText(sanitizePdfText(lab), {
+        x,
+        y: topToPdfY(ctx.yFromTop + 11),
+        size: 6.5,
+        font: ctx.fontBold,
+        color: COR_MUTED,
+      });
+    }
+    ctx.yFromTop += headerH;
+  };
+
+  await ensureSpace(ctx, 24 + headerH + rowH + 4);
+  await drawResumoSectionTitle(ctx, tituloBlocoResumo(bloco));
+  paintHeader();
 
   for (let idx = 0; idx < rows.length; idx++) {
     const row = rows[idx]!;
+    const pagina = ctx.pageIndex;
     await ensureSpace(ctx, rowH + 2);
+    if (ctx.pageIndex !== pagina) paintHeader();
     if (idx % 2 === 1) {
       ctx.page.drawRectangle({
         x: MARGIN_X,
@@ -1470,41 +1478,45 @@ async function drawMedicoesTableAcessosRc(
   ctx: LayoutCtx,
   rows: ResumoCadernoLinha[],
 ): Promise<void> {
-  await drawResumoSectionTitle(ctx, tituloBlocoResumo("acessos"));
-
   const colLabel = CONTENT_W * 0.4;
   const colVal = CONTENT_W * 0.2;
   const headerH = 16;
   const rowH = 13;
-
-  await ensureSpace(ctx, headerH + rowH + 4);
-  ctx.page.drawRectangle({
-    x: MARGIN_X,
-    y: topToPdfY(ctx.yFromTop + headerH),
-    width: CONTENT_W,
-    height: headerH,
-    color: COR_GRAY_ROW,
-  });
   const headers: [string, number][] = [
     ["Equipamento / item", MARGIN_X + 2],
     ["Cliente (RC)", MARGIN_X + colLabel + 2],
     ["Estação/PPC", MARGIN_X + colLabel + colVal + 2],
     ["TOTAL", MARGIN_X + colLabel + colVal * 2 + 2],
   ];
-  for (const [lab, x] of headers) {
-    ctx.page.drawText(sanitizePdfText(lab), {
-      x,
-      y: topToPdfY(ctx.yFromTop + 11),
-      size: 6.5,
-      font: ctx.fontBold,
-      color: COR_MUTED,
+  const paintHeader = () => {
+    ctx.page.drawRectangle({
+      x: MARGIN_X,
+      y: topToPdfY(ctx.yFromTop + headerH),
+      width: CONTENT_W,
+      height: headerH,
+      color: COR_GRAY_ROW,
     });
-  }
-  ctx.yFromTop += headerH;
+    for (const [lab, x] of headers) {
+      ctx.page.drawText(sanitizePdfText(lab), {
+        x,
+        y: topToPdfY(ctx.yFromTop + 11),
+        size: 6.5,
+        font: ctx.fontBold,
+        color: COR_MUTED,
+      });
+    }
+    ctx.yFromTop += headerH;
+  };
+
+  await ensureSpace(ctx, 24 + headerH + rowH + 4);
+  await drawResumoSectionTitle(ctx, tituloBlocoResumo("acessos"));
+  paintHeader();
 
   for (let idx = 0; idx < rows.length; idx++) {
     const row = rows[idx]!;
+    const pagina = ctx.pageIndex;
     await ensureSpace(ctx, rowH + 2);
+    if (ctx.pageIndex !== pagina) paintHeader();
     if (idx % 2 === 1) {
       ctx.page.drawRectangle({
         x: MARGIN_X,
@@ -1650,7 +1662,6 @@ function stampTotalPages(doc: PDFDocument, font: PDFFont): void {
     const size = 8;
     const w = font.widthOfTextAtSize(label, size);
     const y = FOOTER_H / 2 - 3;
-    // Limpa area central (evita residuos de numeracao antiga / sobreposicao)
     pages[i].drawRectangle({
       x: PAGE_W / 2 - 70,
       y: y - 2,
@@ -1662,6 +1673,14 @@ function stampTotalPages(doc: PDFDocument, font: PDFFont): void {
       x: PAGE_W / 2 - w / 2,
       y,
       size,
+      font,
+      color: COR_MUTED,
+    });
+    if (i === 0) continue;
+    pages[i].drawText(label, {
+      x: PAGE_W - MARGIN_X - w,
+      y: topToPdfY(CONTINUACAO_TEXTO_FROM_TOP),
+      size: 8,
       font,
       color: COR_MUTED,
     });
@@ -1725,11 +1744,10 @@ export async function gerarPDFRelatorio(row: RelatorioTransmissao): Promise<void
   stampTotalPages(doc, font);
 
   const pdfBytes = await doc.save();
-  const safeCliente = sanitizePdfFilenamePart(
-    row.cliente?.trim() || row.cliente_operadora?.trim() || "cliente",
+  const safeOs = sanitizePdfFilenamePart(
+    row.os_wf?.trim() || row.cliente?.trim() || "contrato",
   );
-  const safeOs = sanitizePdfFilenamePart(row.os_wf || "os");
-  downloadBlob(pdfBytes, `${safeCliente}-${safeOs}.pdf`);
+  downloadBlob(pdfBytes, `${safeOs}_Relatorio.pdf`);
 }
 
 /** Parte do nome do arquivo: remove acentos/especiais e espaços. */

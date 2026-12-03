@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, FileDown, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, FileDown, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { EvidencePhotoPasteProvider } from "@/components/EvidencePhotoPasteContext";
@@ -539,7 +539,11 @@ function AdminLancamentoDetalhePage() {
                     onClick={() => void onGerarPdf()}
                     disabled={gerandoPdf}
                   >
-                    <FileDown className="h-3.5 w-3.5" />
+                    {gerandoPdf ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="h-3.5 w-3.5" />
+                    )}
                     {gerandoPdf ? "Gerando PDF..." : "Gerar PDF"}
                   </Button>
                 </div>

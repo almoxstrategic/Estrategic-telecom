@@ -179,27 +179,34 @@ function andamentoTexto(obs?: string | null, obsAdmin?: string | null): string {
   return [obs?.trim(), obsAdmin?.trim()].filter(Boolean).join("\n");
 }
 
+function legendaSequencial(nome: string, index: number, total: number): string {
+  return total > 1 ? `${nome} ${index + 1}` : nome;
+}
+
+/** Legenda do campo fica abaixo da imagem. Só entram fotos que existem. */
 function toPhotoItems(
   fotos: StoredPhoto[],
   opts: { title?: string; caption?: string },
 ): PdfPhotoItem[] {
-  const caption = opts.caption?.trim() ?? "";
+  const extra = opts.caption?.trim() ?? "";
   const title = opts.title?.trim();
-  return fotos
-    .map((f, i) => {
-      const url = resolvePhotoUrl(f);
-      const path = f.path?.trim() || undefined;
-      if (!url && !path) return null;
-      const itemTitle =
-        title && fotos.length > 1 ? `${title} (${i + 1})` : title;
-      return {
-        url: url || "",
-        path,
-        title: itemTitle,
-        caption,
-      };
-    })
-    .filter((x): x is PdfPhotoItem => Boolean(x));
+  const validas = fotos.filter((foto) => hasPhoto(foto));
+  const items: PdfPhotoItem[] = [];
+  validas.forEach((f, i) => {
+    const url = resolvePhotoUrl(f);
+    const path = f.path?.trim() || undefined;
+    const rotulo = title ? legendaSequencial(title, i, validas.length) : "";
+    items.push({
+      url: url || "",
+      path,
+      caption: [rotulo, extra].filter(Boolean).join(" — "),
+    });
+  });
+  return items;
+}
+
+function fotosComConteudo(fotos: Array<StoredPhoto | null | undefined> | null | undefined): StoredPhoto[] {
+  return (fotos ?? []).filter((foto): foto is StoredPhoto => hasPhoto(foto));
 }
 
 function gruposParaPdf(
@@ -347,13 +354,16 @@ function collectCaixaEmendaUnificada(
   for (const amb of ambientes) {
     const caixaSlice = slice(caixa, amb.key);
     const plaqSlice = slice(plaqueta, amb.key);
-    const fotoCaixa = (caixaSlice?.fotos ?? []).find((f) => hasPhoto(f)) ?? null;
-    const fotoPlaq = (plaqSlice?.fotos ?? []).find((f) => hasPhoto(f)) ?? null;
+    const fotosCaixa = fotosComConteudo(caixaSlice?.fotos);
+    const fotosPlaq = fotosComConteudo(plaqSlice?.fotos);
     const obs = andamentoTexto(caixaSlice?.obs, caixaSlice?.obsAdmin);
+    const obsPlaq = andamentoTexto(plaqSlice?.obs, plaqSlice?.obsAdmin);
     const qtd = opts?.qtdPorAmbiente?.[amb.key];
     const coords = formatCoords(opts?.coordsPorAmbiente?.[amb.key]);
 
-    if (!fotoCaixa && !fotoPlaq && !obs && qtd == null && !coords) continue;
+    if (!fotosCaixa.length && !fotosPlaq.length && !obs && !obsPlaq && qtd == null && !coords) {
+      continue;
+    }
 
     const fields: { label: string; value: string | null | undefined }[] = [
       { label: "Ambiente", value: amb.label },
@@ -365,29 +375,16 @@ function collectCaixaEmendaUnificada(
       { label: "Coordenadas", value: coords },
     ];
 
-    const fotos: PdfPhotoItem[] = [];
-    if (fotoCaixa) {
-      fotos.push({
-        url: resolvePhotoUrl(fotoCaixa),
-        path: fotoCaixa.path?.trim() || undefined,
-        title: "Foto da caixa",
-        caption: "",
-      });
-    }
-    if (fotoPlaq) {
-      fotos.push({
-        url: resolvePhotoUrl(fotoPlaq),
-        path: fotoPlaq.path?.trim() || undefined,
-        title: "Etiqueta / Plaqueta de Identificacao",
-        caption: "",
-      });
-    }
+    const fotos: PdfPhotoItem[] = [
+      ...toPhotoItems(fotosCaixa, { title: "Emenda" }),
+      ...toPhotoItems(fotosPlaq, { title: "Etiqueta" }),
+    ];
 
     collectEvidenciaCard(blocks, `${tituloBase} (${amb.label})`, {
       fields,
       cols: 3,
       fotos,
-      obs,
+      obs: [obs, obsPlaq].filter((texto, i, lista) => texto && lista.indexOf(texto) === i).join("\n"),
       compactPhotos: true,
     });
     any = true;
@@ -450,23 +447,14 @@ function collectEquipamentoItensLista(
     pushKvGrid(children, fields, opts.comIdentificacao ? 3 : 4);
     const andamento = andamentoTexto(item.obs, item.obsAdmin);
     if (andamento) pushPara(children, andamento, "Andamento da Obra");
-    const fotos: PdfPhotoItem[] = [];
-    if (hasPhoto(item.foto)) {
-      fotos.push({
-        url: resolvePhotoUrl(item.foto),
-        path: item.foto?.path?.trim() || undefined,
-        title: "Foto do equipamento",
-        caption: "",
-      });
-    }
-    if (hasPhoto(item.etiqueta)) {
-      fotos.push({
-        url: resolvePhotoUrl(item.etiqueta),
-        path: item.etiqueta?.path?.trim() || undefined,
-        title: "Etiqueta de Identificacao",
-        caption: "",
-      });
-    }
+    const fotos: PdfPhotoItem[] = [
+      ...toPhotoItems(hasPhoto(item.foto) && item.foto ? [item.foto] : [], {
+        title: "Foto",
+      }),
+      ...toPhotoItems(hasPhoto(item.etiqueta) && item.etiqueta ? [item.etiqueta] : [], {
+        title: "Etiqueta",
+      }),
+    ];
     if (fotos.length) children.push({ kind: "photos", items: fotos, compact: true });
     pushGroup(blocks, children);
   }
@@ -480,6 +468,10 @@ function collectCabos(
   const ativos = filtrarCabosComConteudo(cabos);
   if (!ativos.length) return;
   pushHeading(blocks, tituloSecao);
+  const totalInicio = ativos.filter((cabo) => hasPhoto(cabo.fotoInicio)).length;
+  const totalFim = ativos.filter((cabo) => hasPhoto(cabo.fotoFim)).length;
+  let seqInicio = 0;
+  let seqFim = 0;
   for (const [index, cabo] of ativos.entries()) {
     const fo = cabo.tipoCabo.trim() || "n/d";
     const label = `Cabo ${index + 1} - ${fo} FO · ${cabo.metragem || "-"} m`;
@@ -497,21 +489,21 @@ function collectCabos(
       4,
     );
     const fotos: PdfPhotoItem[] = [];
-    if (hasPhoto(cabo.fotoInicio)) {
-      fotos.push({
-        url: resolvePhotoUrl(cabo.fotoInicio),
-        path: cabo.fotoInicio?.path?.trim() || undefined,
-        title: "Foto Inicial",
-        caption: label,
-      });
+    if (hasPhoto(cabo.fotoInicio) && cabo.fotoInicio) {
+      fotos.push(
+        ...toPhotoItems([cabo.fotoInicio], {
+          title: legendaSequencial("Cabo Início", seqInicio, totalInicio),
+        }),
+      );
+      seqInicio += 1;
     }
-    if (hasPhoto(cabo.fotoFim)) {
-      fotos.push({
-        url: resolvePhotoUrl(cabo.fotoFim),
-        path: cabo.fotoFim?.path?.trim() || undefined,
-        title: "Foto Final",
-        caption: label,
-      });
+    if (hasPhoto(cabo.fotoFim) && cabo.fotoFim) {
+      fotos.push(
+        ...toPhotoItems([cabo.fotoFim], {
+          title: legendaSequencial("Cabo Fim", seqFim, totalFim),
+        }),
+      );
+      seqFim += 1;
     }
     pushPhotos(children, fotos, { compact: true });
     pushGroup(blocks, children);
@@ -528,15 +520,17 @@ function collectOutras(
 
   // Grid 2 colunas: Ref (topo) → Foto → Legenda/obs (baixo), titulo amarrado ao bloco.
   const children: PdfAtomicBlock[] = [{ kind: "heading", text: titulo }];
+  const comFoto = ativos.filter((item) => hasPhoto(item.foto));
   const fotos: PdfPhotoItem[] = [];
-  for (const item of ativos) {
-    if (!hasPhoto(item.foto)) continue;
-    fotos.push({
-      url: resolvePhotoUrl(item.foto),
-      path: item.foto?.path?.trim() || undefined,
-      title: item.ref.trim() || "—",
-      caption: andamentoTexto(item.obs, item.obsAdmin),
-    });
+  for (const [index, item] of comFoto.entries()) {
+    if (!item.foto) continue;
+    const andamento = andamentoTexto(item.obs, item.obsAdmin);
+    fotos.push(
+      ...toPhotoItems([item.foto], {
+        title: item.ref.trim() || legendaSequencial("Outra foto", index, comFoto.length),
+        caption: andamento,
+      }),
+    );
   }
   if (!fotos.length) return;
   pushPhotos(children, fotos);
@@ -566,11 +560,16 @@ function appendParJanelasOpticas(
   }
   pushKvGrid(children, fields, 3);
 
-  const pushFaixa = (janela: string, faixa: TesteOpticoFaixaPayload | undefined) => {
+  const pushFaixa = (
+    janela: string,
+    faixa: (TesteOpticoFaixaPayload & { foto?: StoredPhoto | null }) | undefined,
+  ) => {
     if (!faixa) return;
     const andamento = andamentoTexto(faixa.obs, faixa.obsAdmin);
-    const items = toPhotoItems(faixa.fotos ?? [], { title: janela, caption: andamento });
-    fotos.push(...items);
+    const stored = fotosComConteudo(
+      faixa.fotos?.length ? faixa.fotos : faixa.foto ? [faixa.foto] : [],
+    );
+    fotos.push(...toPhotoItems(stored, { title: janela, caption: andamento }));
   };
 
   pushFaixa("1550 nm", faixa1550);
@@ -578,6 +577,47 @@ function appendParJanelasOpticas(
   if (!fotos.length && children.length <= 1) return;
   pushPhotos(children, fotos, { compact: true });
   target.push(...children);
+}
+
+function normalizarFaixaOptica(
+  item:
+    | (Partial<TesteOpticoFaixaPayload> & { foto?: StoredPhoto | null })
+    | null
+    | undefined,
+): (TesteOpticoFaixaPayload & { foto?: StoredPhoto | null }) | undefined {
+  if (!item) return undefined;
+  const fotos = item.fotos?.length ? item.fotos : item.foto ? [item.foto] : [];
+  return {
+    dbm: item.dbm ?? "",
+    fotos,
+    obs: item.obs ?? "",
+    obsAdmin: item.obsAdmin ?? "",
+    foto: item.foto,
+  };
+}
+
+/** Cada medição salva vira um bloco. 1550 e 1330 do mesmo índice ficam juntos; o que sobrar entra sozinho. */
+function appendJanelasDoPonto(
+  target: PdfAtomicBlock[],
+  base: string,
+  nm1550: Array<Partial<TesteOpticoFaixaPayload> & { foto?: StoredPhoto | null }> | undefined,
+  nm1330: Array<Partial<TesteOpticoFaixaPayload> & { foto?: StoredPhoto | null }> | undefined,
+  numeroFibra?: number | null,
+) {
+  const a = nm1550 ?? [];
+  const b = nm1330 ?? [];
+  const total = Math.max(a.length, b.length);
+  if (total === 0 && (numeroFibra == null || !Number.isFinite(numeroFibra))) return;
+  const n = Math.max(total, 1);
+  for (let i = 0; i < n; i++) {
+    appendParJanelasOpticas(
+      target,
+      n > 1 ? `${base} ${i + 1}` : base,
+      normalizarFaixaOptica(a[i]),
+      normalizarFaixaOptica(b[i]),
+      i === 0 ? numeroFibra : undefined,
+    );
+  }
 }
 
 function buildTesteOtdrAtoms(
@@ -1018,12 +1058,13 @@ export function collectPdfBlocksEscopo(
   const to = p?.testeOptico;
   if (to) {
     const optico: PdfAtomicBlock[] = [{ kind: "heading", text: sec("2.1. Teste Optico") }];
-    appendParJanelasOpticas(
+    appendJanelasDoPonto(optico, "No Cliente", to.cliente?.nm1550, to.cliente?.nm1330, to.cliente?.numeroFibra);
+    appendJanelasDoPonto(
       optico,
-      "No Cliente",
-      to.cliente?.nm1550?.[0],
-      to.cliente?.nm1330?.[0],
-      to.cliente?.numeroFibra,
+      "Na Estacao",
+      to.estacao?.nm1550,
+      to.estacao?.nm1330,
+      to.estacao?.numeroFibra,
     );
     if (optico.length > 1) pushGroup(blocks, optico);
   }
