@@ -1,11 +1,10 @@
 /**
- * Distribuição inteligente em esteira para upload múltiplo de fotos.
+ * Upload múltiplo homogêneo.
  *
- * A partir do slot onde o upload foi iniciado:
- * 1. A 1ª foto preenche/substitui esse slot.
- * 2. As seguintes seguem na ordem dos campos do mesmo item.
- * 3. Ao esgotar o item atual (e os itens seguintes já existentes),
- *    cria novos itens e continua a cascata.
+ * A partir do campo em que o técnico clicou:
+ * 1. A 1ª foto fica nesse campo.
+ * 2. Cada foto seguinte cria um bloco novo do mesmo campo, imediatamente abaixo.
+ * O campo irmão do par (Etiqueta, Cabo Fim, etc.) não recebe foto automaticamente.
  */
 
 export type SmartPairedAssignment<TCampo extends string, TPhoto> = {
@@ -23,15 +22,9 @@ export type SmartSlotAssignment<TPhoto> = {
   isNewSlot: boolean;
 };
 
-type FlatPairedSlot<TCampo extends string> = {
-  itemId: string;
-  campo: TCampo;
-  isNewItem: boolean;
-};
-
 /**
- * Planeja a esteira em listas de itens com N campos de foto por item
- * (ex.: Cabo = fotoInicio/fotoFim; Equipamento = foto/etiqueta).
+ * Lista de itens com vários campos de foto (Cabo = início/fim; Equipamento = foto/etiqueta).
+ * Só o `startCampo` é preenchido. Fotos extras viram itens novos inseridos após o item clicado.
  */
 export function planSmartPairedListUpload<
   TItem extends { id: string },
@@ -41,6 +34,7 @@ export function planSmartPairedListUpload<
   items: TItem[],
   photos: TPhoto[],
   options: {
+    /** Mantido na assinatura para os chamadores; a distribuição usa apenas `startCampo`. */
     campos: readonly TCampo[];
     startItemId: string;
     startCampo: TCampo;
@@ -48,59 +42,47 @@ export function planSmartPairedListUpload<
   },
 ): {
   assignments: SmartPairedAssignment<TCampo, TPhoto>[];
-  /** Itens novos a anexar à lista (ordem de criação). */
+  /** Itens novos, na ordem em que devem aparecer logo abaixo do item de origem. */
   newItems: TItem[];
+  insertAfterId: string;
 } {
-  if (photos.length === 0 || options.campos.length === 0) {
-    return { assignments: [], newItems: [] };
+  if (photos.length === 0) {
+    return { assignments: [], newItems: [], insertAfterId: options.startItemId };
   }
 
-  const slots: FlatPairedSlot<TCampo>[] = [];
-  for (const item of items) {
-    for (const campo of options.campos) {
-      slots.push({ itemId: item.id, campo, isNewItem: false });
-    }
-  }
+  const campo = options.startCampo;
+  const startId = items.some((item) => item.id === options.startItemId)
+    ? options.startItemId
+    : (items[0]?.id ?? options.startItemId);
 
-  let startIdx = slots.findIndex(
-    (s) => s.itemId === options.startItemId && s.campo === options.startCampo,
-  );
-  if (startIdx < 0) startIdx = 0;
-
-  const assignments: SmartPairedAssignment<TCampo, TPhoto>[] = [];
+  const assignments: SmartPairedAssignment<TCampo, TPhoto>[] = [
+    {
+      itemId: startId,
+      campo,
+      file: photos[0],
+      isNewItem: false,
+    },
+  ];
   const newItems: TItem[] = [];
-  const camposCount = options.campos.length;
 
-  for (let photoIdx = 0; photoIdx < photos.length; photoIdx++) {
-    const targetIdx = startIdx + photoIdx;
-
-    while (targetIdx >= slots.length) {
-      const novo = options.createEmptyItem();
-      newItems.push(novo);
-      for (const campo of options.campos) {
-        slots.push({ itemId: novo.id, campo, isNewItem: true });
-      }
-      // Segurança: createEmptyItem deve gerar id único; evita loop infinito.
-      if (camposCount === 0) break;
-    }
-
-    const slot = slots[targetIdx];
-    if (!slot) break;
-
+  for (let photoIdx = 1; photoIdx < photos.length; photoIdx++) {
+    const novo = options.createEmptyItem();
+    newItems.push(novo);
     assignments.push({
-      itemId: slot.itemId,
-      campo: slot.campo,
+      itemId: novo.id,
+      campo,
       file: photos[photoIdx],
-      isNewItem: slot.isNewItem,
+      isNewItem: true,
     });
   }
 
-  return { assignments, newItems };
+  return { assignments, newItems, insertAfterId: startId };
 }
 
 /**
- * Planeja a esteira em uma lista linear de slots (ex.: RelatorioFotosBloco).
- * A partir do slot clicado, substitui/preenche em sequência e cria slots extras se necessário.
+ * Lista linear do mesmo campo (vários slots de uma única evidência).
+ * A 1ª foto fica no slot clicado; as demais entram em slots novos logo abaixo,
+ * sem sobrescrever os slots que já existiam depois dele.
  */
 export function planSmartSlotListUpload<TSlot extends { id: string }, TPhoto>(
   slots: TSlot[],
@@ -111,37 +93,73 @@ export function planSmartSlotListUpload<TSlot extends { id: string }, TPhoto>(
   },
 ): {
   assignments: SmartSlotAssignment<TPhoto>[];
-  /** Lista completa após anexar slots novos (antes de gravar as fotos). */
+  /** Lista completa, com os slots novos já inseridos após o slot de origem. */
   nextSlots: TSlot[];
 } {
   if (photos.length === 0) {
     return { assignments: [], nextSlots: slots };
   }
 
-  const nextSlots = slots.map((s) => ({ ...s }));
-  let startIdx = nextSlots.findIndex((s) => s.id === options.startSlotId);
-  if (startIdx < 0) startIdx = 0;
-
-  const assignments: SmartSlotAssignment<TPhoto>[] = [];
-
-  for (let photoIdx = 0; photoIdx < photos.length; photoIdx++) {
-    const targetIdx = startIdx + photoIdx;
-    while (targetIdx >= nextSlots.length) {
+  const nextSlots = slots.map((slot) => ({ ...slot }));
+  let startIdx = nextSlots.findIndex((slot) => slot.id === options.startSlotId);
+  if (startIdx < 0) {
+    if (nextSlots.length === 0) {
       nextSlots.push(options.createEmptySlot());
     }
-    const slot = nextSlots[targetIdx];
+    startIdx = 0;
+  }
+
+  const assignments: SmartSlotAssignment<TPhoto>[] = [
+    {
+      slotId: nextSlots[startIdx].id,
+      file: photos[0],
+      isNewSlot: !slots.some((slot) => slot.id === nextSlots[startIdx].id),
+    },
+  ];
+  const created: TSlot[] = [];
+  for (let photoIdx = 1; photoIdx < photos.length; photoIdx++) {
+    const slot = options.createEmptySlot();
+    created.push(slot);
     assignments.push({
       slotId: slot.id,
       file: photos[photoIdx],
-      isNewSlot: !slots.some((s) => s.id === slot.id),
+      isNewSlot: true,
     });
   }
+  nextSlots.splice(startIdx + 1, 0, ...created);
 
   return { assignments, nextSlots };
 }
 
 /**
+ * Substitui o item no índice pela sequência recebida e preserva o que vinha depois.
+ * Índice além do fim apenas anexa.
+ */
+export function splicePhotosAt<T>(items: T[], index: number, incoming: T[]): T[] {
+  if (incoming.length === 0) return items;
+  const at = Math.max(0, Math.min(index, items.length));
+  const replacing = at < items.length;
+  return [...items.slice(0, at), ...incoming, ...items.slice(replacing ? at + 1 : at)];
+}
+
+/** Insere itens novos imediatamente depois de `afterId` (ou no fim, se o id não existir). */
+export function insertItemsAfter<TItem extends { id: string }>(
+  list: TItem[],
+  afterId: string,
+  newItems: TItem[],
+): TItem[] {
+  if (newItems.length === 0) return list;
+  const ids = new Set(list.map((item) => item.id));
+  const extras = newItems.filter((item) => !ids.has(item.id));
+  if (extras.length === 0) return list;
+  const idx = list.findIndex((item) => item.id === afterId);
+  if (idx < 0) return [...list, ...extras];
+  return [...list.slice(0, idx + 1), ...extras, ...list.slice(idx + 1)];
+}
+
+/**
  * Garante que os itens novos existam na lista (idempotente por id).
+ * Prefira `insertItemsAfter` no upload múltiplo, para manter a ordem logo abaixo da origem.
  */
 export function ensureItemsAppended<TItem extends { id: string }>(
   list: TItem[],

@@ -70,7 +70,7 @@ export function RelatorioFotosBloco({
     updateSlot(slotId, { file, stored: file ? null : undefined });
   };
 
-  /** Esteira: a partir do slot clicado, substitui/preenche em sequência e cria slots extras. */
+  /** A 1ª foto fica no slot clicado; as demais entram em slots novos logo abaixo. */
   const distributeGalleryFiles = (fromSlotId: string, photos: EvidencePhotoRef[]) => {
     if (photos.length === 0) return;
     if (photos.length === 1) {

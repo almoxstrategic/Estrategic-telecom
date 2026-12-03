@@ -17,8 +17,9 @@ import { FotoLabel, RelatorioFotoComControles } from "@/components/RelatorioFoto
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { PendenciaItemFrame } from "@/components/pendencias/PendenciaItemFrame";
 import { usePendencias } from "@/components/pendencias/PendenciasContext";
-import { RelatorioFotosBloco, type FotoSlot } from "@/components/RelatorioFotosBloco";
+import { RelatorioFotosBloco, newFotoSlot, type FotoSlot } from "@/components/RelatorioFotosBloco";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { planSmartSlotListUpload } from "@/lib/smart-multi-upload";
 import type { EvidencePhotoRef } from "@/lib/types";
 import {
   pendenciaFotoGrupo,
@@ -1742,27 +1743,37 @@ function renderCaixaEmendaUnificadaCard(
     onGrupoPhoto(grupo.grupoKey, slot.id, file, grupo.ambiente);
   };
 
-  const handlePairGallery = (from: "caixa" | "plaqueta", photos: EvidencePhotoRef[]) => {
+  const handlePairGallery = (
+    from: "caixa" | "plaqueta",
+    startSlotId: string,
+    photos: EvidencePhotoRef[],
+  ) => {
     if (photos.length === 0) return;
+    const grupo = from === "caixa" ? caixa : plaqueta;
+    const slots = grupo.slots.length
+      ? grupo.slots
+      : [from === "caixa" ? slotCaixa : slotPlaqueta];
+    const startId = slots.some((slot) => slot.id === startSlotId) ? startSlotId : slots[0].id;
     if (photos.length === 1) {
-      if (from === "caixa") pickFoto(caixa, slotCaixa, photos[0]);
-      else pickFoto(plaqueta, slotPlaqueta, photos[0]);
+      const slot = slots.find((item) => item.id === startId) ?? slots[0];
+      pickFoto(grupo, slot, photos[0]);
       return;
     }
-    const order =
-      from === "caixa"
-        ? ([
-            ["caixa", slotCaixa] as const,
-            ["plaqueta", slotPlaqueta] as const,
-          ] as const)
-        : ([
-            ["plaqueta", slotPlaqueta] as const,
-            ["caixa", slotCaixa] as const,
-          ] as const);
-    for (let i = 0; i < Math.min(photos.length, order.length); i++) {
-      const [which, slot] = order[i];
-      pickFoto(which === "caixa" ? caixa : plaqueta, slot, photos[i]);
-    }
+    const { assignments, nextSlots } = planSmartSlotListUpload(slots, photos, {
+      startSlotId: startId,
+      createEmptySlot: newFotoSlot,
+    });
+    grupo.onChange(
+      nextSlots.map((slot) => {
+        const prev = slots.find((item) => item.id === slot.id);
+        return prev ?? { id: slot.id, file: null, stored: null };
+      }),
+    );
+    window.setTimeout(() => {
+      for (const item of assignments) {
+        onGrupoPhoto(grupo.grupoKey, item.slotId, item.file, grupo.ambiente);
+      }
+    }, 0);
   };
 
   const body = (
@@ -1802,24 +1813,42 @@ function renderCaixaEmendaUnificadaCard(
         ) : null}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <FotoSlotUnico
-          label="Foto da caixa"
-          slot={slotCaixa}
-          readOnly={readOnly}
-          onPick={(file) => pickFoto(caixa, slotCaixa, file)}
-          onGalleryFiles={
-            readOnly ? undefined : (photos) => handlePairGallery("caixa", photos)
-          }
-        />
-        <FotoSlotUnico
-          label="Etiqueta / Plaqueta de Identificação"
-          slot={slotPlaqueta}
-          readOnly={readOnly}
-          onPick={(file) => pickFoto(plaqueta, slotPlaqueta, file)}
-          onGalleryFiles={
-            readOnly ? undefined : (photos) => handlePairGallery("plaqueta", photos)
-          }
-        />
+        <div className="space-y-3">
+          {(caixa.slots.length ? caixa.slots : [slotCaixa]).map((slot, index) => (
+            <FotoSlotUnico
+              key={slot.id}
+              label={index === 0 ? "Foto da caixa" : `Foto da caixa ${index + 1}`}
+              slot={slot}
+              readOnly={readOnly}
+              onPick={(file) => pickFoto(caixa, slot, file)}
+              onGalleryFiles={
+                readOnly
+                  ? undefined
+                  : (photos) => handlePairGallery("caixa", slot.id, photos)
+              }
+            />
+          ))}
+        </div>
+        <div className="space-y-3">
+          {(plaqueta.slots.length ? plaqueta.slots : [slotPlaqueta]).map((slot, index) => (
+            <FotoSlotUnico
+              key={slot.id}
+              label={
+                index === 0
+                  ? "Etiqueta / Plaqueta de Identificação"
+                  : `Etiqueta / Plaqueta ${index + 1}`
+              }
+              slot={slot}
+              readOnly={readOnly}
+              onPick={(file) => pickFoto(plaqueta, slot, file)}
+              onGalleryFiles={
+                readOnly
+                  ? undefined
+                  : (photos) => handlePairGallery("plaqueta", slot.id, photos)
+              }
+            />
+          ))}
+        </div>
       </div>
       <div className="w-full min-w-0">
         <label className="mb-1.5 block text-sm font-semibold">OBS</label>
@@ -2101,7 +2130,8 @@ export function RelatorioRedeAcesso({
     file: EvidencePhotoRef | null,
   ) => void;
   /**
-   * Galeria múltipla na metragem: preenche slots vazios e cria novos cabos (2 fotos/cabo).
+   * Galeria múltipla na metragem: a 1ª foto fica no campo clicado e cada extra
+   * cria um cabo novo, logo abaixo, só com esse mesmo campo.
    */
   onCaboGalleryFiles?: (
     fromCaboId: string,

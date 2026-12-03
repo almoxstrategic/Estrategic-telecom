@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ClipboardList, Plus, Search, Users } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Plus, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { ClienteOperadoraSelect } from "@/components/ClienteOperadoraSelect";
@@ -25,6 +25,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DEFAULT_CLIENTE_OPERADORA,
@@ -42,6 +49,10 @@ import {
   type EquipeTransmissao,
 } from "@/lib/equipes-transmissao-service";
 import type { TecnicoProfile } from "@/lib/team-service";
+import {
+  baixarRelatorioFotosZip,
+  RelatorioSemFotosError,
+} from "@/lib/relatorio-fotos-zip";
 
 export const Route = createFileRoute("/admin/transmissao/")({
   head: () => ({
@@ -63,7 +74,39 @@ const FILTROS_STATUS: { id: FiltroStatusAberto; label: string }[] = [
   { id: "pendente", label: "Pendenciado" },
 ];
 
-function RelatorioCard({ row }: { row: RelatorioTransmissao }) {
+const TIPOS_CONHECIDOS = ["implantacao", "empresarial"] as const;
+
+function labelTipoFiltro(tipo: string): string {
+  if (tipo === "implantacao") return "Implantação";
+  if (tipo === "empresarial") return "Empresarial";
+  return tipo
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letra) => letra.toLocaleUpperCase("pt-BR"));
+}
+
+function correspondeBusca(row: RelatorioTransmissao, termo: string): boolean {
+  if (!termo) return true;
+  const os = row.os_wf.toLowerCase();
+  const tecnico = labelTecnicosAtribuidos(row).toLowerCase();
+  const cliente = (row.cliente ?? "").toLowerCase();
+  const operadora = (row.cliente_operadora ?? "").toLowerCase();
+  return (
+    os.includes(termo) ||
+    tecnico.includes(termo) ||
+    cliente.includes(termo) ||
+    operadora.includes(termo)
+  );
+}
+
+function RelatorioCard({
+  row,
+  zipLabel,
+  onBaixarZip,
+}: {
+  row: RelatorioTransmissao;
+  zipLabel?: string;
+  onBaixarZip: (row: RelatorioTransmissao) => void;
+}) {
   const cardTone =
     row.status === "avisado"
       ? "border-emerald-400 bg-emerald-50/80"
@@ -72,11 +115,14 @@ function RelatorioCard({ row }: { row: RelatorioTransmissao }) {
         : "border-border bg-card";
 
   return (
-    <Link
-      to="/admin/transmissao/$id"
-      params={{ id: row.id }}
-      className={`block w-full rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${cardTone}`}
+    <article
+      className={`w-full rounded-2xl border text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${cardTone}`}
     >
+      <Link
+        to="/admin/transmissao/$id"
+        params={{ id: row.id }}
+        className="block p-4"
+      >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -114,7 +160,20 @@ function RelatorioCard({ row }: { row: RelatorioTransmissao }) {
           {formatDate(row.data_inicio_execucao)}
         </div>
       </dl>
-    </Link>
+      </Link>
+      <div className="px-4 pb-4">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={Boolean(zipLabel)}
+          onClick={() => onBaixarZip(row)}
+        >
+          <Download className="h-4 w-4" />
+          {zipLabel ?? "Baixar Arquivos (ZIP)"}
+        </Button>
+      </div>
+    </article>
   );
 }
 
@@ -377,7 +436,9 @@ function AdminTransmissaoPage() {
   const [rows, setRows] = useState<RelatorioTransmissao[]>([]);
   const [loading, setLoading] = useState(true);
   const [busca, setBusca] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState("todos");
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatusAberto>("todos");
+  const [zipProgresso, setZipProgresso] = useState<Record<string, string>>({});
   const [novaOsAberta, setNovaOsAberta] = useState(false);
   const [gestaoEquipesAberta, setGestaoEquipesAberta] = useState(false);
   const [equipesRefreshKey, setEquipesRefreshKey] = useState(0);
@@ -404,30 +465,41 @@ function AdminTransmissaoPage() {
     });
   }, [load]);
 
+  const opcoesTipo = useMemo(() => {
+    const extras = new Set<string>();
+    for (const row of rows) {
+      const tipo = row.tipo_execucao?.trim();
+      if (!tipo || (TIPOS_CONHECIDOS as readonly string[]).includes(tipo)) continue;
+      extras.add(tipo);
+    }
+    return [
+      ...TIPOS_CONHECIDOS,
+      ...[...extras].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    ];
+  }, [rows]);
+
   const contratosAbertos = useMemo(
-    () => rows.filter((row) => row.status !== "fechado"),
-    [rows],
+    () =>
+      rows.filter(
+        (row) =>
+          row.status !== "fechado" &&
+          (filtroTipo === "todos" || row.tipo_execucao === filtroTipo),
+      ),
+    [rows, filtroTipo],
   );
   const contratosFechados = useMemo(
-    () => rows.filter((row) => row.status === "fechado"),
-    [rows],
+    () =>
+      rows.filter(
+        (row) =>
+          row.status === "fechado" &&
+          (filtroTipo === "todos" || row.tipo_execucao === filtroTipo),
+      ),
+    [rows, filtroTipo],
   );
 
   const abertosAposBusca = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    if (!termo) return contratosAbertos;
-    return contratosAbertos.filter((row) => {
-      const os = row.os_wf.toLowerCase();
-      const tecnico = labelTecnicosAtribuidos(row).toLowerCase();
-      const cliente = (row.cliente ?? "").toLowerCase();
-      const operadora = (row.cliente_operadora ?? "").toLowerCase();
-      return (
-        os.includes(termo) ||
-        tecnico.includes(termo) ||
-        cliente.includes(termo) ||
-        operadora.includes(termo)
-      );
-    });
+    return contratosAbertos.filter((row) => correspondeBusca(row, termo));
   }, [contratosAbertos, busca]);
 
   const qtdTodos = abertosAposBusca.length;
@@ -438,23 +510,39 @@ function AdminTransmissaoPage() {
   const listaFiltrada = useMemo(() => {
     if (aba === "fechados") {
       const termo = busca.trim().toLowerCase();
-      if (!termo) return contratosFechados;
-      return contratosFechados.filter((row) => {
-        const os = row.os_wf.toLowerCase();
-        const tecnico = labelTecnicosAtribuidos(row).toLowerCase();
-        const cliente = (row.cliente ?? "").toLowerCase();
-        const operadora = (row.cliente_operadora ?? "").toLowerCase();
-        return (
-          os.includes(termo) ||
-          tecnico.includes(termo) ||
-          cliente.includes(termo) ||
-          operadora.includes(termo)
-        );
-      });
+      return contratosFechados.filter((row) => correspondeBusca(row, termo));
     }
     if (filtroStatus === "todos") return abertosAposBusca;
     return abertosAposBusca.filter((row) => row.status === filtroStatus);
   }, [aba, contratosFechados, abertosAposBusca, busca, filtroStatus]);
+
+  const baixarZip = useCallback(async (row: RelatorioTransmissao) => {
+    if (zipProgresso[row.id]) return;
+    setZipProgresso((prev) => ({ ...prev, [row.id]: "Preparando..." }));
+    try {
+      const resultado = await baixarRelatorioFotosZip(row, (texto) => {
+        setZipProgresso((prev) => ({ ...prev, [row.id]: texto }));
+      });
+      if (resultado.falhas > 0) {
+        toast.warning(
+          `${resultado.arquivo} baixado. ${resultado.falhas} foto(s) não puderam ser incluídas.`,
+        );
+      } else {
+        toast.success(
+          `${resultado.arquivo} baixado (${resultado.fotos} foto${resultado.fotos === 1 ? "" : "s"}).`,
+        );
+      }
+    } catch (err) {
+      if (err instanceof RelatorioSemFotosError) toast.message(err.message);
+      else toast.error((err as Error).message || "Não foi possível gerar o ZIP.");
+    } finally {
+      setZipProgresso((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+    }
+  }, [zipProgresso]);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -493,6 +581,22 @@ function AdminTransmissaoPage() {
                     aria-label="Buscar por OS, cliente ou técnico"
                   />
                 </div>
+                <Select value={filtroTipo} onValueChange={setFiltroTipo}>
+                  <SelectTrigger
+                    className="w-full bg-gray-50 sm:w-48"
+                    aria-label="Filtrar por tipo de relatório"
+                  >
+                    <SelectValue placeholder="Todos os tipos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos os tipos</SelectItem>
+                    {opcoesTipo.map((tipo) => (
+                      <SelectItem key={tipo} value={tipo}>
+                        {labelTipoFiltro(tipo)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button
                   type="button"
                   className="shrink-0 shadow-md"
@@ -566,7 +670,14 @@ function AdminTransmissaoPage() {
                 Nenhum contrato em aberto com os filtros atuais.
               </p>
             ) : (
-              listaFiltrada.map((row) => <RelatorioCard key={row.id} row={row} />)
+              listaFiltrada.map((row) => (
+                <RelatorioCard
+                  key={row.id}
+                  row={row}
+                  zipLabel={zipProgresso[row.id]}
+                  onBaixarZip={(item) => void baixarZip(item)}
+                />
+              ))
             )}
           </TabsContent>
           <TabsContent value="fechados" className="space-y-3">
@@ -577,7 +688,14 @@ function AdminTransmissaoPage() {
                 Nenhum contrato fechado com os filtros atuais.
               </p>
             ) : (
-              listaFiltrada.map((row) => <RelatorioCard key={row.id} row={row} />)
+              listaFiltrada.map((row) => (
+                <RelatorioCard
+                  key={row.id}
+                  row={row}
+                  zipLabel={zipProgresso[row.id]}
+                  onBaixarZip={(item) => void baixarZip(item)}
+                />
+              ))
             )}
           </TabsContent>
         </Tabs>

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { PendenciaItemFrame } from "@/components/pendencias/PendenciaItemFrame";
 import { usePendencias } from "@/components/pendencias/PendenciasContext";
 import {
@@ -45,8 +46,9 @@ import { useDebouncedEffect } from "@/hooks/use-debounced-effect";
 import type { EvidencePhotoRef } from "@/lib/types";
 import { planCaboMetragemGalleryAssignments } from "@/lib/cabo-metragem-gallery";
 import {
-  ensureItemsAppended,
+  insertItemsAfter,
   planSmartPairedListUpload,
+  splicePhotosAt,
 } from "@/lib/smart-multi-upload";
 import {
   deleteRelatorioPhoto,
@@ -798,7 +800,7 @@ function AdminListaEquipamentos({
     }
     if (!onUploadPhoto) return;
 
-    const { assignments, newItems } = planSmartPairedListUpload(list, photos, {
+    const { assignments, newItems, insertAfterId } = planSmartPairedListUpload(list, photos, {
       campos: ["foto", "etiqueta"] as const,
       startItemId: fromItemId,
       startCampo: fromCampo,
@@ -806,7 +808,7 @@ function AdminListaEquipamentos({
     });
 
     const storedList = await Promise.all(assignments.map((a) => onUploadPhoto(a.file)));
-    let next = ensureItemsAppended(list, newItems);
+    let next = insertItemsAfter(list, insertAfterId, newItems);
     for (let i = 0; i < assignments.length; i++) {
       const a = assignments[i];
       next = next.map((row) => {
@@ -1605,9 +1607,6 @@ export function RelatorioDetalhe({
       onAddPhoto(key, file, aba);
     };
 
-    const fotoCaixa = caixaGrupo?.fotos?.[0] ?? null;
-    const fotoPlaqueta = plaquetaGrupo?.fotos?.[0] ?? null;
-
     const qtdHeader =
       (isEmpresarial || isImplantacao) && caixaKey === "caixaEmenda" ? (
         <CampoQuantidade
@@ -1666,49 +1665,90 @@ export function RelatorioDetalhe({
         </>
       ) : null;
 
-    const renderFotoColuna = (
-      label: string,
-      foto: StoredPhoto | null,
-      which: "caixa" | "plaqueta",
-    ) => {
-      const handleGallery = (photos: EvidencePhotoRef[]) => {
-        if (photos.length === 0) return;
+    const renderFotoColuna = (label: string, which: "caixa" | "plaqueta") => {
+      const grupo = which === "caixa" ? caixaGrupo : plaquetaGrupo;
+      const key = which === "caixa" ? caixaKey : plaquetaKey;
+      const patchSlice = which === "caixa" ? patchCaixaSlice : patchPlaquetaSlice;
+      const fotos = grupo?.fotos ?? [];
+
+      const aplicarGaleria = async (index: number, photos: EvidencePhotoRef[]) => {
+        if (!canEditPhotos || photos.length === 0) return;
         if (photos.length === 1) {
+          if (fotos.length === 0 || index === 0 && !fotos[0]) {
+            setFotoCampo(which, photos[0]);
+            return;
+          }
+          if (onReplacePhoto && fotos[index]) {
+            onReplacePhoto(key, photos[0], { index, ambiente: aba });
+            return;
+          }
           setFotoCampo(which, photos[0]);
           return;
         }
-        const order =
-          which === "caixa"
-            ? (["caixa", "plaqueta"] as const)
-            : (["plaqueta", "caixa"] as const);
-        for (let i = 0; i < Math.min(photos.length, order.length); i++) {
-          setFotoCampo(order[i], photos[i]);
+        if (!onUploadPhoto) return;
+        const base = grupo ?? { fotos: [], obs: "", obsAdmin: "" };
+        try {
+          const stored = await Promise.all(photos.map((file) => onUploadPhoto(file)));
+          const antigo = base.fotos[index];
+          patchSlice({ ...base, fotos: splicePhotosAt(base.fotos, index, stored) });
+          if (antigo?.path && antigo.path !== stored[0]?.path) {
+            void deleteRelatorioPhoto(antigo.path);
+          }
+        } catch (err) {
+          toast.error((err as Error).message || "Não foi possível anexar as fotos.");
         }
       };
 
+      const vazios: Array<StoredPhoto | null> = fotos.length ? fotos : [null];
       return (
-        <div className="min-w-0">
-          <FotoLabel>{label}</FotoLabel>
-          {foto ? (
-            <RelatorioFotoComControles
-              src={foto.url}
-              alt={label}
-              canEdit={canEditPhotos}
-              onDelete={canEditPhotos ? () => setFotoCampo(which, null) : undefined}
-              onReplace={canEditPhotos ? (file) => setFotoCampo(which, file) : undefined}
-              onGalleryFiles={canEditPhotos ? handleGallery : undefined}
-            />
-          ) : canEditPhotos ? (
-            <PhotoUpload
-              label={label}
-              hideLabel
-              value={null}
-              onChange={(file) => setFotoCampo(which, file)}
-              onGalleryFiles={handleGallery}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">Sem foto</p>
-          )}
+        <div className="min-w-0 space-y-3">
+          {vazios.map((foto, index) => {
+            const rotulo = index === 0 ? label : `${label} ${index + 1}`;
+            return (
+              <div key={foto?.path ?? `${which}-vazio-${index}`}>
+                <FotoLabel>{rotulo}</FotoLabel>
+                {foto ? (
+                  <RelatorioFotoComControles
+                    src={foto.url}
+                    alt={rotulo}
+                    canEdit={canEditPhotos}
+                    onDelete={
+                      canEditPhotos
+                        ? () => {
+                            const base = grupo ?? { fotos: [], obs: "", obsAdmin: "" };
+                            patchSlice({
+                              ...base,
+                              fotos: base.fotos.filter((_, i) => i !== index),
+                            });
+                            void deleteRelatorioPhoto(foto.path);
+                          }
+                        : undefined
+                    }
+                    onReplace={
+                      canEditPhotos && onReplacePhoto
+                        ? (file) => onReplacePhoto(key, file, { index, ambiente: aba })
+                        : undefined
+                    }
+                    onGalleryFiles={
+                      canEditPhotos ? (photos) => void aplicarGaleria(index, photos) : undefined
+                    }
+                  />
+                ) : canEditPhotos ? (
+                  <PhotoUpload
+                    label={rotulo}
+                    hideLabel
+                    value={null}
+                    onChange={(file) => {
+                      if (file) void aplicarGaleria(index, [file]);
+                    }}
+                    onGalleryFiles={(photos) => void aplicarGaleria(index, photos)}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Sem foto</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       );
     };
@@ -1734,8 +1774,8 @@ export function RelatorioDetalhe({
           {qtdHeader}
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {renderFotoColuna("Foto da caixa", fotoCaixa, "caixa")}
-          {renderFotoColuna("Etiqueta / Plaqueta de Identificação", fotoPlaqueta, "plaqueta")}
+          {renderFotoColuna("Foto da caixa", "caixa")}
+          {renderFotoColuna("Etiqueta / Plaqueta de Identificação", "plaqueta")}
         </div>
         {canEditPhotos ? (
           <div className="mt-4 w-full min-w-0">
@@ -1949,11 +1989,7 @@ export function RelatorioDetalhe({
                             assignments.map((item) => onUploadPhoto(item.file)),
                           );
                           patchLancamentoCabos(dualKey, ambiente, (lado) => {
-                            const ids = new Set(lado.metragens.map((c) => c.id));
-                            let metragens = [
-                              ...lado.metragens,
-                              ...newCabos.filter((c) => !ids.has(c.id)),
-                            ];
+                            let metragens = insertItemsAfter(lado.metragens, cabo.id, newCabos);
                             for (let i = 0; i < assignments.length; i++) {
                               const a = assignments[i];
                               metragens = metragens.map((item) =>
@@ -1968,16 +2004,10 @@ export function RelatorioDetalhe({
                         }
 
                         if (newCabos.length > 0) {
-                          patchLancamentoCabos(dualKey, ambiente, (lado) => {
-                            const ids = new Set(lado.metragens.map((c) => c.id));
-                            const extras = newCabos.filter((c) => !ids.has(c.id));
-                            return {
-                              ...lado,
-                              metragens: extras.length
-                                ? [...lado.metragens, ...extras]
-                                : lado.metragens,
-                            };
-                          });
+                          patchLancamentoCabos(dualKey, ambiente, (lado) => ({
+                            ...lado,
+                            metragens: insertItemsAfter(lado.metragens, cabo.id, newCabos),
+                          }));
                         }
                         window.setTimeout(() => {
                           for (const item of assignments) {

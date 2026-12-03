@@ -16,7 +16,7 @@ import { EquipamentosIpsCard } from "@/components/RelatorioAbasPlaceholder";
 import { TipoEquipamentoCombobox } from "@/components/TipoEquipamentoCombobox";
 import type { EvidencePhotoRef } from "@/lib/types";
 import {
-  ensureItemsAppended,
+  insertItemsAfter,
   planSmartPairedListUpload,
 } from "@/lib/smart-multi-upload";
 import {
@@ -313,7 +313,7 @@ function ListaItensEquipamento({
       return;
     }
 
-    const { assignments, newItems } = planSmartPairedListUpload(list, photos, {
+    const { assignments, newItems, insertAfterId } = planSmartPairedListUpload(list, photos, {
       campos: CAMPOS_EQ,
       startItemId: fromItemId,
       startCampo: fromCampo,
@@ -321,7 +321,7 @@ function ListaItensEquipamento({
     });
 
     if (newItems.length > 0) {
-      onChange(ensureItemsAppended(list, newItems));
+      onChange(insertItemsAfter(list, insertAfterId, newItems));
     }
     window.setTimeout(() => {
       for (const item of assignments) {

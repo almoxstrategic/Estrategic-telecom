@@ -43,7 +43,7 @@ import { useDebouncedEffect } from "@/hooks/use-debounced-effect";
 import type { EvidencePhotoRef } from "@/lib/types";
 import { parsePadraoCoresFibra, type PadraoCoresFibra } from "@/lib/fiber-colors";
 import { planCaboMetragemGalleryAssignments } from "@/lib/cabo-metragem-gallery";
-import { ensureItemsAppended, planSmartPairedListUpload } from "@/lib/smart-multi-upload";
+import { insertItemsAfter, planSmartPairedListUpload } from "@/lib/smart-multi-upload";
 import {
   avisarConclusaoRelatorio,
   emptyCaboMetragem,
@@ -1160,7 +1160,8 @@ function RelatorioPage() {
       startCampo: fromCampo,
     });
 
-    const ensureCabos = (list: CaboMetragemPayload[]) => ensureItemsAppended(list, newCabos);
+    const ensureCabos = (list: CaboMetragemPayload[]) =>
+      insertItemsAfter(list, fromCaboId, newCabos);
 
     // Garante os novos cards no estado antes/durante os uploads.
     if (newCabos.length > 0) {
@@ -1298,18 +1299,19 @@ function RelatorioPage() {
     }
 
     const baseList = currentList.length ? currentList : [emptyItem()];
-    const { assignments, newItems } = planSmartPairedListUpload(baseList, photos, {
+    const { assignments, newItems, insertAfterId } = planSmartPairedListUpload(baseList, photos, {
       campos: ["foto", "etiqueta"] as const,
       startItemId: fromItemId,
       startCampo: fromCampo,
       createEmptyItem: emptyItem,
     });
 
+    const comNovos = (
+      list: (EquipamentoClienteItemPayload | DgoClienteItemPayload)[],
+    ) => insertItemsAfter(list.length ? list : baseList, insertAfterId, newItems);
+
     if (newItems.length > 0) {
-      setter(
-        (prev) =>
-          ensureItemsAppended(prev.length ? prev : [emptyItem()], newItems) as typeof prev,
-      );
+      setter((prev) => comNovos(prev) as typeof prev);
     }
 
     for (const item of assignments) {
@@ -1319,7 +1321,7 @@ function RelatorioPage() {
         (stored) => {
           let next: (EquipamentoClienteItemPayload | DgoClienteItemPayload)[] = [];
           setter((prev) => {
-            const list = ensureItemsAppended(prev.length ? prev : [emptyItem()], newItems);
+            const list = comNovos(prev);
             next = list.map((row) =>
               row.id === item.itemId ? { ...row, [item.campo]: stored } : row,
             );

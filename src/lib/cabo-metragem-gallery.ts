@@ -18,10 +18,10 @@ export type CaboMetragemGalleryAssignment = {
 const CAMPOS_CABO = ["fotoInicio", "fotoFim"] as const satisfies readonly CaboFotoCampo[];
 
 /**
- * Planeja a distribuição em esteira de N fotos da galeria em slots de metragem (2 por cabo).
+ * Planeja N fotos da galeria no campo de cabo que foi clicado (Início ou Fim).
  *
- * A partir do slot clicado: substitui/preenche em sequência (Inicial → Final) e,
- * se sobrarem fotos, cria novos cabos automaticamente.
+ * A 1ª foto fica nesse campo. Cada foto extra cria um cabo novo, logo abaixo,
+ * preenchendo só o mesmo campo — sem alternar com o campo irmão.
  */
 export function planCaboMetragemGalleryAssignments(
   cabos: Pick<CaboMetragemPayload, "id" | "fotoInicio" | "fotoFim">[],
